@@ -1,7 +1,7 @@
 [versions]
 animalSniffer = "2.0.1"
 coroutines = "1.11.0"
-classgraph = "4.8.200"
+classgraph = "6.0.2"
 dokka = "2.3.0"
 kotest = "6.2.7"
 kover = "0.9.11"
@@ -24,7 +24,7 @@ jackson = "3.3.0"
 jacksonAnnotations = "2.23"
 shadow = "9.6.1"
 kotlinWrappers = "2026.11.4"
-result4k="3.2.0.0"
+result4k="4.0.0.0"
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
