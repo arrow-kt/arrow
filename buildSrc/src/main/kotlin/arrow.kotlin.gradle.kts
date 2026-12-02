@@ -1,8 +1,11 @@
+@file:OptIn(ExperimentalKotlinGradlePluginApi::class)
+
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import groovy.util.Node
 import groovy.util.NodeList
 import kotlinx.library.watchdog.WatchdogGradleExtension
 import kotlinx.library.watchdog.WatchdogSeverity
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
@@ -152,6 +155,8 @@ if (isKotlinMultiplatform) {
   configure<KotlinMultiplatformExtension> {
     compilerOptions { commonCompilerOptions(providers) }
     applyValidationIfNeeded()
+
+    returnValueCheckerMode = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Full
 
     jvm {
       compilerOptions {
@@ -307,6 +312,8 @@ if (isKotlinJvm) {
       jvmTarget = requiredJvmTarget
       commonCompilerOptions(providers)
     }
+
+    returnValueCheckerMode = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Full
   }
 
   configure<KotlinJvmProjectExtension> {

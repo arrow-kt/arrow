@@ -329,8 +329,8 @@ public fun <K, A, B> Map<K, A>.align(b: Map<K, B>): Map<K, Ior<A, B>> =
  *
  * fun test() {
  *   mapOf("1" to 1, "2" to 2)
- *     .align(mapOf("1" to 1, "2" to 2, "3" to 3)) { (_, a) ->
- *       "$a"
+ *     .align(mapOf("1" to 1, "2" to 2, "3" to 3)) {
+ *       it.value.toString()
  *     } shouldBe mapOf("1" to "Ior.Both(1, 1)", "2" to Ior.Both(2, 2), "3" to Ior.Right(3))
  * }
  * ```
@@ -467,7 +467,7 @@ public fun <K, A, B> Map<K, Pair<A, B>>.unzip(): Pair<Map<K, A>, Map<K, B>> =
  * import io.kotest.matchers.shouldBe
  *
  * fun test() {
- *   mapOf("first" to "A:1", "second" to "B:2", "third" to "C:3").unzip { (_, e) ->
+ *   mapOf("first" to "A:1", "second" to "B:2", "third" to "C:3").unzip { [_, e] ->
  *     e.split(":").let {
  *       it.first() to it.last()
  *     }

@@ -61,7 +61,7 @@ class IorModuleTest {
       Arb.pair(Arb.string(10, Codepoint.az()), Arb.string(10, Codepoint.az())).filter {
         it.first != it.second
       },
-    ) { (leftFieldName, rightFieldName) ->
+    ) { [leftFieldName, rightFieldName] ->
       val mapper: JsonMapper = basicKotlinArrowMapper(iorModuleConfig = IorModuleConfig(leftFieldName, rightFieldName))
       mapper.writeValueAsString(5.leftIor()) shouldBe """{"$leftFieldName":5}"""
       mapper.writeValueAsString("hello".rightIor()) shouldBe """{"$rightFieldName":"hello"}"""
@@ -77,7 +77,7 @@ class IorModuleTest {
         it.first != it.second
       },
       arbTestClass,
-    ) { (leftFieldName, rightFieldName), testClass ->
+    ) { [leftFieldName, rightFieldName], testClass ->
       val mapper: JsonMapper = basicKotlinArrowMapper(eitherModuleConfig = EitherModuleConfig(leftFieldName, rightFieldName))
       testClass.shouldRoundTrip(mapper)
     }

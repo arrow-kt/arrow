@@ -403,6 +403,7 @@ class NonEmptyListTest {
       Arb.nonEmptyList(Arb.int()),
       Arb.int(),
     ) { list, initial ->
+      @Suppress("DEPRECATION")
       val result = list.foldLeft(initial) { acc, i -> acc + i }
       val expected = initial + list.all.sum()
       result shouldBe expected

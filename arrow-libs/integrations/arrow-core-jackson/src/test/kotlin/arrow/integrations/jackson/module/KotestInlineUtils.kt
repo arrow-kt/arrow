@@ -1,7 +1,7 @@
 package arrow.integrations.jackson.module
 
 import io.kotest.assertions.AssertionErrorBuilder
-import io.kotest.matchers.assertionCounter
+import io.kotest.assertions.assertionCounter
 
 inline fun <T> shouldNotThrowAny(block: () -> T): T {
   assertionCounter.inc()

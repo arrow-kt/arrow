@@ -589,7 +589,7 @@ public fun <A, B> Sequence<Either<A, B>>.separateEither(): Pair<List<A>, List<B>
  * import io.kotest.matchers.shouldBe
  *
  * fun test() {
- *   sequenceOf("A", "B", "C").split()?.let { (tail, head) ->
+ *   sequenceOf("A", "B", "C").split()?.let { [tail, head] ->
  *     head shouldBe "A"
  *     tail.toList() shouldBe listOf("B", "C")
  *   }

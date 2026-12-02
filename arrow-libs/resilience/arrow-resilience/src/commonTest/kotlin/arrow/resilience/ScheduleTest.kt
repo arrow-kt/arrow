@@ -385,7 +385,7 @@ class ScheduleTest {
     var count = 0
 
     assertThrows<IllegalStateException> {
-      Schedule.forever<Throwable>()
+      val _ = Schedule.forever<Throwable>()
         .retry<IllegalArgumentException, _> { if (count++ == 0) throw ex else 1 }
     }
   }

@@ -13,7 +13,6 @@ fun KotlinCommonCompilerOptions.commonCompilerOptions(providers: ProviderFactory
   freeCompilerArgs.addAll(
     "-Xreport-all-warnings",
     "-Xrender-internal-diagnostic-names",
-    "-Xreturn-value-checker=full",
     "-Xexpect-actual-classes",
     "-Xcontext-parameters",
     "-Xcollection-literals",

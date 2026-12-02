@@ -57,7 +57,7 @@ class OptionModuleTest {
         arbitrary { Arb.option(Arb.string()).bind() to jacksonTypeRef<Option<String>>() },
         arbitrary { Arb.option(Arb.boolean()).bind() to jacksonTypeRef<Option<Boolean>>() },
       ),
-    ) { (option, typeReference) ->
+    ) { [option, typeReference] ->
       val encoded = mapper.writeValueAsString(option)
       val decoded = mapper.readValue(encoded, typeReference)
 

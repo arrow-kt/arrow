@@ -548,6 +548,7 @@ class IterableTest {
         expected = trans(n).interleave(expected)
       }
 
+      @Suppress("DEPRECATION")
       a.unweave(::trans) shouldBe expected
     }
   }
