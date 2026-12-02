@@ -1,5 +1,5 @@
 plugins {
-  kotlin("multiplatform") version "2.5.0-RC2"
+  kotlin("multiplatform") version "2.5.0"
   id("io.arrow-kt.optics") version "10.0-test"
 }
 

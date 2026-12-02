@@ -99,7 +99,7 @@ fun buildCompilation(
 
 private fun classpathOf(dependency: String): File {
   val file =
-    ClassGraph().classpathFiles.firstOrNull { classpath ->
+    ClassGraph().enableClasspath().classpathFiles.firstOrNull { classpath ->
       dependenciesMatch(classpath, dependency)
     }
   if (file == null) {

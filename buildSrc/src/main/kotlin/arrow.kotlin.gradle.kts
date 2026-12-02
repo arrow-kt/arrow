@@ -31,12 +31,14 @@ val Project.requiredJavaVersion
   get() = when {
     project.name.endsWith("-result4k") -> JavaVersion.VERSION_21
     project.name.endsWith("-jackson") -> JavaVersion.VERSION_17
+    project.name == "arrow-optics-ksp-plugin" -> JavaVersion.VERSION_17
     project.name.endsWith("-compose") -> JavaVersion.VERSION_11
     else -> JavaVersion.VERSION_1_8
   }
 
 val Project.requiredJavaLanguageVersionForTests
   get() = when {
+    project.name == "arrow-optics-ksp-plugin" -> JavaLanguageVersion.of(25)
     project.name.endsWith("-result4k") -> JavaLanguageVersion.of(21)
     project.name.endsWith("-jackson") -> JavaLanguageVersion.of(21)
     else -> JavaLanguageVersion.of(11)
@@ -46,6 +48,7 @@ val Project.requiredJvmTarget
   get() = when {
     project.name.endsWith("-result4k") -> JvmTarget.JVM_21
     project.name.endsWith("-jackson") -> JvmTarget.JVM_17
+    project.name == "arrow-optics-ksp-plugin" -> JvmTarget.JVM_17
     project.name.endsWith("-compose") -> JvmTarget.JVM_11
     else -> JvmTarget.JVM_1_8
   }
