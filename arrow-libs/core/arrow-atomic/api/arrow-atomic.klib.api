@@ -23,9 +23,12 @@ final class arrow.atomic/AtomicBoolean { // arrow.atomic/AtomicBoolean|null[0]
         final fun <set-value>(kotlin/Boolean) // arrow.atomic/AtomicBoolean.value.<set-value>|<set-value>(kotlin.Boolean){}[0]
 
     final fun compareAndSet(kotlin/Boolean, kotlin/Boolean): kotlin/Boolean // arrow.atomic/AtomicBoolean.compareAndSet|compareAndSet(kotlin.Boolean;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // arrow.atomic/AtomicBoolean.equals|equals(kotlin.Any?){}[0]
     final fun get(): kotlin/Boolean // arrow.atomic/AtomicBoolean.get|get(){}[0]
     final fun getAndSet(kotlin/Boolean): kotlin/Boolean // arrow.atomic/AtomicBoolean.getAndSet|getAndSet(kotlin.Boolean){}[0]
+    final fun hashCode(): kotlin/Int // arrow.atomic/AtomicBoolean.hashCode|hashCode(){}[0]
     final fun set(kotlin/Boolean) // arrow.atomic/AtomicBoolean.set|set(kotlin.Boolean){}[0]
+    final fun toString(): kotlin/String // arrow.atomic/AtomicBoolean.toString|toString(){}[0]
 }
 
 final class arrow.atomic/AtomicInt { // arrow.atomic/AtomicInt|null[0]
