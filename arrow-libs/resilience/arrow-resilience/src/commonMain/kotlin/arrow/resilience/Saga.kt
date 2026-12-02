@@ -7,6 +7,8 @@ import arrow.core.nonFatalOrThrow
 import arrow.core.throwIfNotNull
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.library.watchdog.ExemptionReason
+import kotlinx.library.watchdog.IntentionallyNonTransitiveDependency
 import kotlin.coroutines.cancellation.CancellationException
 
 
@@ -128,6 +130,7 @@ public object SagaActionStep
 @OptIn(SagaImplementation::class)
 @PublishedApi
 internal class SagaBuilder(
+  @IntentionallyNonTransitiveDependency(reason = ExemptionReason.API_DESIGN)
   private val stack: Atomic<List<suspend () -> Unit>> = Atomic(emptyList())
 ) : SagaScope {
 

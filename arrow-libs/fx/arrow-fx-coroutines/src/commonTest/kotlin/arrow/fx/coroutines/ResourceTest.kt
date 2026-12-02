@@ -685,7 +685,7 @@ class ResourceTest {
       Arb.string().map(::IllegalStateException)
     ) { seed, cancellation, thrown ->
       val released = CompletableDeferred<ExitCase>()
-      val (allocated, release) =
+      val [allocated, release] =
         resource({ seed }) { _, exitCase ->
           require(released.complete(exitCase))
           throw thrown

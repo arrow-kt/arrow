@@ -7,6 +7,8 @@ kotlin {
     commonMain {
       dependencies {
         implementation(projects.arrowFxCoroutines)
+        api(projects.arrowCore)
+        api(libs.coroutines.core)
       }
     }
     commonTest {
