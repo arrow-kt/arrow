@@ -55,6 +55,8 @@ kotlin {
   }
 
   compilerOptions { commonCompilerOptions(providers) }
+
+  returnValueCheckerMode = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Full
 }
 
 val javaToolchains  = project.extensions.getByType<JavaToolchainService>()
