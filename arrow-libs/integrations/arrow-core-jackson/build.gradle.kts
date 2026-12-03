@@ -6,8 +6,8 @@ plugins {
 
 dependencies {
   implementation(kotlin("stdlib"))
-  implementation(projects.arrowCore)
-  implementation(libs.jackson.databind)
+  api(projects.arrowCore)
+  api(libs.jackson.databind)
   testImplementation(kotlin("test"))
   testImplementation(libs.bundles.testing)
   testImplementation(libs.jackson.annotations)

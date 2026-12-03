@@ -6,7 +6,7 @@ kotlin {
   sourceSets {
     commonMain {
       dependencies {
-        implementation(projects.arrowCore)
+        api(projects.arrowCore)
         implementation(libs.coroutines.core)
       }
     }

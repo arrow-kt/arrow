@@ -64,7 +64,7 @@ fun String.evals(thing: Pair<String, Any?>, contextParameters: Boolean = false) 
   val compilationResult = compile(this, contextParameters = contextParameters)
   compilationResult.exitCode.shouldBe(KotlinCompilation.ExitCode.OK, compilationResult.messages)
   val classesDirectory = compilationResult.outputDirectory
-  val (variable, output) = thing
+  val [variable, output] = thing
   eval(variable, classesDirectory) shouldBe output
 }
 
@@ -109,7 +109,7 @@ fun buildCompilation(
 
 private fun classpathOf(dependency: String): File {
   val file =
-    ClassGraph().classpathFiles.firstOrNull { classpath ->
+    ClassGraph().enableClasspath().classpathFiles.firstOrNull { classpath ->
       dependenciesMatch(classpath, dependency)
     }
   if (file == null) {

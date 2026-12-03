@@ -15,8 +15,9 @@ pluginDevKit {
 
   pluginPackage = "arrow.optics.plugin"
 
-  cliVersions(min = "2.3.0", max = "2.5.0", org.jetbrains.kotlin.compiler.plugin.devkit.BetaAndRc.LATEST)
+  cliVersions(min = "2.3.0", max = "2.4.21", org.jetbrains.kotlin.compiler.plugin.devkit.BetaAndRc.NONE)
   ideaVersions(min = "261", 263, includeRc = true, includeEap = true)
+  testAgainst("2.5.0")
 
   versionHierarchy {
     splitDev(2, 3, 20)
@@ -54,9 +55,20 @@ kotlin {
   }
 
   compilerOptions { commonCompilerOptions(providers) }
+
+  returnValueCheckerMode = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Full
 }
 
+val javaToolchains  = project.extensions.getByType<JavaToolchainService>()
 tasks.withType<Test>().configureEach {
   useJUnitPlatform()
+  javaLauncher.set(javaToolchains.launcherFor {
+    languageVersion.set(JavaLanguageVersion.of(25))
+  })
+  testLogging {
+    setExceptionFormat("full")
+    setEvents(listOf("passed", "skipped", "failed", "standardOut", "standardError"))
+  }
   systemProperty("arrowVersion", project(":arrow-optics").version.toString())
 }
+
