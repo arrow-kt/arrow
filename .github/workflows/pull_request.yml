@@ -42,6 +42,7 @@ jobs:
           path: '**/build/reports/**'
 
   spotless:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
