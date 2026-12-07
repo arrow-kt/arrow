@@ -57,6 +57,8 @@ class OpticsCopyGenerator(session: FirSession) : FirDeclarationGenerationExtensi
     val source = context?.owner as? FirRegularClassSymbol ?: return emptyList()
     if (callableId.callableName != OpticsNames.COPY_METHOD_NAME || !isCopySource(source)) return emptyList()
     val companion = source.resolvedCompanionObjectSymbol ?: return emptyList()
+    // reported by the checker
+    if (FirOpticsExtractor.copyConflictsWithDataCopy(source, session)) return emptyList()
 
     val sourceType = source.constructType(emptyArray(), false)
     val companionType = companion.constructType(emptyArray(), false)
@@ -74,10 +76,10 @@ class OpticsCopyGenerator(session: FirSession) : FirDeclarationGenerationExtensi
     val function = createMemberFunctionWithDefaultBody(source, Key, OpticsNames.COPY_METHOD_NAME, sourceType) {
       valueParameter(Name.identifier("block"), blockType)
       // like the data-class `copy`, it follows the primary constructor's visibility (review 2.2);
-      // a sealed type is never built through its own constructor
-      if (FirOpticsExtractor.classKind(source) != OpticsClassKind.SEALED) {
-        visibility = memberVisibility(listOfNotNull(source.primaryConstructorIfAny(session)?.visibility))
-      }
+      // a sealed type is never built through its own constructor. The block's receiver is the
+      // companion, so the companion's visibility counts too.
+      val ctorVisibility = if (FirOpticsExtractor.classKind(source) != OpticsClassKind.SEALED) source.primaryConstructorIfAny(session)?.visibility else null
+      visibility = memberVisibility(listOfNotNull(ctorVisibility, companion.visibility))
     }
     return listOf(function.symbol)
   }

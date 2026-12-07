@@ -201,8 +201,8 @@ private class OpticsBodyGenerator(
     val receiver = copyFn.parameters.first { it.kind == IrParameterKind.DispatchReceiver }
     val blockParam = copyFn.parameters.first { it.kind == IrParameterKind.Regular }
     val sourceType = receiver.type
-    val source = sourceType.classOrNull?.owner ?: return
-    val companion = source.companionObject() ?: return
+    val source = sourceType.classOrNull?.owner ?: error("Arrow Optics plugin: the receiver of the generated copy is not a class")
+    val companion = source.companionObject() ?: error("Arrow Optics plugin: no companion object in ${source.name} for the generated copy")
     val copyType = symbols.copyClass.typeWith(sourceType)
     val unit = ctx.irBuiltIns.unitType
     val function3Invoke = ctx.irBuiltIns.functionN(3).functions.first { it.name.asString() == "invoke" }.symbol
@@ -251,12 +251,12 @@ private class OpticsBodyGenerator(
   private fun buildDslBody(opticFn: IrSimpleFunction, focusName: Name) {
     val receiver = opticFn.parameters.first { it.kind == IrParameterKind.ExtensionReceiver }
     val receiverType = receiver.type as IrSimpleType
-    val outerClass = receiverType.classOrNull ?: return
-    val plus = symbols.polyPlus[outerClass] ?: return
-    val sourceType = receiverType.arguments[2].typeOrNull ?: return
-    val source = sourceType.classOrNull?.owner ?: return
-    val focusType = (opticFn.returnType as IrSimpleType).arguments[2].typeOrNull ?: return
-    val companion = source.companionObject() ?: return
+    val outerClass = receiverType.classOrNull ?: dslError(focusName, "its receiver is not an optic")
+    val plus = symbols.polyPlus[outerClass] ?: dslError(focusName, "there is no composition for ${outerClass.owner.name}")
+    val sourceType = receiverType.arguments[2].typeOrNull ?: dslError(focusName, "its source type is star-projected")
+    val source = sourceType.classOrNull?.owner ?: dslError(focusName, "its source is not a class")
+    val focusType = (opticFn.returnType as IrSimpleType).arguments[2].typeOrNull ?: dslError(focusName, "its focus type is star-projected")
+    val companion = source.companionObject() ?: dslError(focusName, "${source.name} has no companion object")
 
     // The base optic is a companion *property* for a monomorphic source and a companion *function*
     // (taking the source's type arguments) for a generic one. Detect which by looking it up, rather
@@ -275,7 +275,7 @@ private class OpticsBodyGenerator(
       val baseFn = companion.functions.firstOrNull { it.name == focusName && isGeneratedOptic(it.origin) }
         ?: error("Arrow Optics plugin: no generated base optic '$focusName' in ${companion.name}")
       baseSymbol = baseFn.symbol
-      baseReturn = (baseFn.returnType.classOrNull ?: return).typeWith(sourceType, sourceType, focusType, focusType)
+      baseReturn = (baseFn.returnType.classOrNull ?: dslError(focusName, "the base optic does not return an optic")).typeWith(sourceType, sourceType, focusType, focusType)
       baseTypeArgs = opticFn.typeParameters.dropLast(1).map { it.defaultType }
     }
 
@@ -288,6 +288,8 @@ private class OpticsBodyGenerator(
       +irReturn(composed)
     }
   }
+
+  private fun dslError(focusName: Name, reason: String): Nothing = error("Arrow Optics plugin: cannot build the DSL extension '$focusName': $reason")
 
   private fun isGeneratedOptic(origin: IrDeclarationOrigin): Boolean = keyOf(origin) in OpticsCompanionGenerator.opticKeys
 
@@ -408,7 +410,8 @@ private class OpticsBodyGenerator(
     focusType: IrType,
     instance: IrExpression,
   ): IrExpression {
-    val getter = source.properties.firstOrNull { it.name == fieldName }?.getter
+    // skip member extension properties with the same name (`val Int.id`), they are not components
+    val getter = source.properties.firstOrNull { it.name == fieldName && it.getter?.parameters?.none { p -> p.kind == IrParameterKind.ExtensionReceiver } != false }?.getter
       ?: error("Arrow Optics plugin: no property '$fieldName' with a getter in ${source.name}")
     val call = irCall(getter.symbol, focusType)
     call.setDispatch(instance)

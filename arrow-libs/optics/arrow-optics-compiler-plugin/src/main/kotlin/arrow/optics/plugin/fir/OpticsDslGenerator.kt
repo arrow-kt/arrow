@@ -72,7 +72,11 @@ class OpticsDslGenerator(session: FirSession) : FirDeclarationGenerationExtensio
   }
 
   /** The resolved DSL foci of a source, each with the visibility of its extensions; foci that cannot get a DSL are dropped. */
+  @OptIn(SymbolInternals::class)
   private val resolvedDslFoci = session.firCachesFactory.createCache { source: FirRegularClassSymbol ->
+    // the DSL goes through the base optics in the companion: without one (e.g. a nested class taking
+    // its name, reported by the checker), there is nothing to refer to
+    if (source.companionObjectSymbol == null) return@createCache emptyList()
     FirOpticsExtractor.dslFoci(source, resolveFocusTypes = true, session).mapNotNull { focus ->
       FirOpticsExtractor.dslVisibility(source, focus, session)?.let { focus.copy(visibility = it) }
     }
@@ -88,7 +92,7 @@ class OpticsDslGenerator(session: FirSession) : FirDeclarationGenerationExtensio
   override fun hasPackage(packageFqName: FqName): Boolean = annotatedSources.any { it.classId.packageFqName == packageFqName }
 
   /** Name of the synthetic file holding the DSL of [source], e.g. `Outer_Leaf__Optics` (review 1.3). */
-  private fun fileNameFor(source: FirRegularClassSymbol): String = source.classId.relativeClassName.pathSegments().joinToString("_") { it.asString() } + "__Optics"
+  private fun fileNameFor(source: FirRegularClassSymbol): String = dslFileName(source.classId.relativeClassName.pathSegments().map { it.asString() })
 
   @OptIn(FirImplementationDetail::class)
   override fun generateProperties(callableId: CallableId, context: MemberGenerationContext?): List<FirPropertySymbol> {
@@ -123,6 +127,7 @@ class OpticsDslGenerator(session: FirSession) : FirDeclarationGenerationExtensio
             }
             // see OpticsCompanionGenerator.generateProperties
             property.hasBackingFieldAttr = false
+            property.propagateRequirementsOf(focus, session)
             result += property.symbol
           }
         }
@@ -163,6 +168,7 @@ class OpticsDslGenerator(session: FirSession) : FirDeclarationGenerationExtensio
               }
               visibility = focus.visibility
             }
+            function.propagateRequirementsOf(focus, session)
             result += function.symbol
           }
         }
@@ -193,4 +199,17 @@ class OpticsDslGenerator(session: FirSession) : FirDeclarationGenerationExtensio
       source.constructType(funCones.toTypedArray(), false) to substitutor.substituteOrSelf(focus.focusType)
     }
   }
+}
+
+/**
+ * Name of the synthetic file holding the DSL of the class with the given (nested) class-name
+ * [segments]. It must be different for different classes in a package, otherwise their JVM file
+ * classes clash. Usually the segments are joined with `_` (`Outer.Leaf` gives `Outer_Leaf__Optics`).
+ * When a segment itself contains `_`, that would be ambiguous (`Outer.A` vs. `Outer_A`), so `_` is
+ * escaped as `_u`, segments are separated by `_s`, and the suffix becomes `__Optics_`.
+ */
+fun dslFileName(segments: List<String>): String = if (segments.none { '_' in it }) {
+  segments.joinToString("_") + "__Optics"
+} else {
+  segments.joinToString("_s") { it.replace("_", "_u") } + "__Optics_"
 }

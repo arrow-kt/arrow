@@ -168,4 +168,180 @@ class VisibilityTests {
       |val r = C.of(1).two() == C.of(2)
       """.evals("r" to true, contextParameters = true)
   }
+
+  // ---- companion visibility ------------------------------------------------------------
+
+  @Test
+  fun `DSL of a class with a private companion is skipped with a warning`() {
+    """
+      |$`package`
+      |$imports
+      |@optics data class Inner(val n: Int) { private companion object }
+      |@optics data class Outer(val inner: Inner) { companion object }
+      """.warnsWith { "The DSL extensions for n are not generated" in it && "invalid IR" !in it }
+  }
+
+  @Test
+  fun `DSL of a class with a private companion is not generated`() {
+    """
+      |$`package`
+      |$imports
+      |@optics data class Inner(val n: Int) { private companion object }
+      |@optics data class Outer(val inner: Inner) { companion object }
+      |val r = Outer.inner.n.get(Outer(Inner(1)))
+      """.failsWith { "Unresolved reference 'n'" in it && "invalid IR" !in it }
+  }
+
+  @Test
+  fun `optics of a class with a private companion are usable inside the class`() {
+    """
+      |$`package`
+      |$imports
+      |@optics data class Inner(val n: Int) {
+      |  private companion object
+      |  fun bump(): Inner = Inner.n.modify(this) { it + 1 }
+      |}
+      |val r = Inner(1).bump() == Inner(2)
+      """.evals("r" to true)
+  }
+
+  @Test
+  fun `DSL of a class with an internal companion is internal`() {
+    """
+      |$`package`
+      |$imports
+      |@optics data class Inner(val n: Int) { internal companion object }
+      |@optics data class Outer(val inner: Inner) { companion object }
+      |val r = Outer.inner.n.get(Outer(Inner(1))) == 1
+      """.evals("r" to true)
+  }
+
+  @Test
+  fun `copy of a class with a private companion is private`() {
+    """
+      |$`package`
+      |$imports
+      |@optics @optics.copy data class C(val n: Int) {
+      |  private companion object
+      |  fun bump(): C = copy { C.n set 2 }
+      |}
+      |val builder = C::class.java.declaredMethods.single { it.name == "copy" && it.parameterTypes.singleOrNull() == Function3::class.java }
+      |val r = java.lang.reflect.Modifier.isPrivate(builder.modifiers) && C(1).bump() == C(2)
+      """.evals("r" to true, contextParameters = true)
+  }
+
+  // ---- opt-in requirements and deprecations ----------------------------------------------
+
+  private val optInModel = """
+    |@RequiresOptIn annotation class Exp
+    |@optics data class X(val a: Int, @property:Exp val b: Int) { companion object }
+    |@optics data class Y(val x: X) { companion object }
+  """
+
+  @Test
+  fun `lens over an opt-in property requires opt-in`() {
+    """
+      |$`package`
+      |$imports
+      |$optInModel
+      |val r = X.b.get(X(1, 2))
+      """.failsWith { "This declaration needs opt-in" in it }
+  }
+
+  @Test
+  fun `DSL over an opt-in property requires opt-in`() {
+    """
+      |$`package`
+      |$imports
+      |$optInModel
+      |val r = Y.x.b.get(Y(X(1, 2)))
+      """.failsWith { "This declaration needs opt-in" in it }
+  }
+
+  @Test
+  fun `optics over an opt-in property work with opt-in, others do not need it`() {
+    """
+      |$`package`
+      |$imports
+      |$optInModel
+      |@OptIn(Exp::class)
+      |val r = X.b.get(X(1, 2)) == 2 && Y.x.b.get(Y(X(1, 3))) == 3 && Y.x.a.get(Y(X(4, 3))) == 4
+      """.evals("r" to true)
+  }
+
+  @Test
+  fun `prism of an opt-in subclass requires opt-in`() {
+    """
+      |$`package`
+      |$imports
+      |@RequiresOptIn annotation class Exp
+      |@optics sealed interface S {
+      |  @Exp data class A(val n: Int) : S
+      |  data class B(val n: Int) : S
+      |  companion object
+      |}
+      |val p = S.a
+      """.failsWith { "This declaration needs opt-in" in it }
+  }
+
+  @Test
+  fun `shared lens over an opt-in abstract property requires opt-in`() {
+    """
+      |$`package`
+      |$imports
+      |@RequiresOptIn annotation class Exp
+      |@optics sealed interface S {
+      |  @Exp val n: Int
+      |  @OptIn(Exp::class) data class A(override val n: Int) : S
+      |  companion object
+      |}
+      |val l = S.n
+      """.failsWith { "This declaration needs opt-in" in it }
+  }
+
+  @Test
+  fun `lens over a deprecated-with-error property is an error`() {
+    """
+      |$`package`
+      |$imports
+      |@optics data class X(val a: Int, @Deprecated("use a", level = DeprecationLevel.ERROR) val b: Int) { companion object }
+      |val r = X.b.get(X(1, 2))
+      """.failsWith { "use a" in it }
+  }
+
+  @Test
+  fun `lens over a deprecated property warns`() {
+    """
+      |$`package`
+      |$imports
+      |@optics data class X(val a: Int, @Deprecated("use a") val b: Int) { companion object }
+      |@optics data class Y(val x: X) { companion object }
+      |val r = X.b.get(X(1, 2)) + Y.x.b.get(Y(X(1, 2)))
+      """.warnsWith { it.lines().count { line -> "use a" in line } >= 2 }
+  }
+
+  @Test
+  fun `lens over a hidden property is not accessible`() {
+    """
+      |$`package`
+      |$imports
+      |@optics data class X(val a: Int, @Deprecated("gone", level = DeprecationLevel.HIDDEN) val b: Int) { companion object }
+      |val r = X.b
+      """.failsWith { "Unresolved reference 'b'" in it }
+  }
+
+  @Test
+  fun `prism of a deprecated-with-error subclass is an error`() {
+    """
+      |$`package`
+      |$imports
+      |@optics sealed interface S {
+      |  @Deprecated("old case", level = DeprecationLevel.ERROR) data class A(val n: Int) : S
+      |  data class B(val n: Int) : S
+      |  companion object
+      |}
+      |val p = S.a
+      |val q = S.b
+      """.failsWith { "old case" in it }
+  }
 }

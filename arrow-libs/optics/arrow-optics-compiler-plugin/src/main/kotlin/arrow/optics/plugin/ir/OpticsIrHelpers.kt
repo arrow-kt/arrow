@@ -1,5 +1,3 @@
-@file:OptIn(UnsafeDuringIrConstructionAPI::class)
-
 package arrow.optics.plugin.ir
 
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -22,7 +20,6 @@ import org.jetbrains.kotlin.ir.expressions.IrFunctionExpression
 import org.jetbrains.kotlin.ir.expressions.IrMemberAccessExpression
 import org.jetbrains.kotlin.ir.expressions.IrStatementOrigin
 import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
-import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.typeWith
 import org.jetbrains.kotlin.name.SpecialNames

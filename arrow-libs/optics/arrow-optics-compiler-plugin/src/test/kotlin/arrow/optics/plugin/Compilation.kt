@@ -26,9 +26,10 @@ fun String.failsWith(check: (String) -> Boolean) {
   check(compilationResult.messages).shouldBeTrue()
 }
 
-fun String.warnsWith(check: (String) -> Boolean) {
-  val compilationResult = compile(this)
+fun String.warnsWith(contextParameters: Boolean = false, check: (String) -> Boolean) {
+  val compilationResult = compile(this, contextParameters = contextParameters)
   compilationResult.exitCode.shouldBe(KotlinCompilation.ExitCode.OK, compilationResult.messages)
+  compilationResult.loadAllClasses()
   check(compilationResult.messages).shouldBeTrue()
 }
 
@@ -58,11 +59,34 @@ fun compilationSucceeds(
 ) {
   val compilationResult = compile(allWarningsAsErrors, contextParameters, withKotlinxSerialization, *sources)
   compilationResult.exitCode.shouldBe(KotlinCompilation.ExitCode.OK, compilationResult.messages)
+  compilationResult.loadAllClasses()
+}
+
+/**
+ * Load (without initializing) every class produced by the compilation. Some broken outputs only
+ * show up then, such as duplicate methods (`ClassFormatError`) or an accidental override of a final
+ * method (`IncompatibleClassChangeError`). Classes from optional libraries missing at test runtime
+ * (e.g. kotlinx.serialization) are ignored.
+ */
+fun CompilationResult.loadAllClasses() {
+  val root = outputDirectory
+  val classLoader = URLClassLoader(arrayOf(root.toURI().toURL()))
+  root.walkTopDown().filter { it.isFile && it.name.endsWith(".class") }.forEach { file ->
+    val name = file.relativeTo(root).path.removeSuffix(".class").replace(File.separatorChar, '.')
+    try {
+      Class.forName(name, false, classLoader)
+    } catch (_: NoClassDefFoundError) {
+      // a dependency that is not in the test runtime
+    } catch (e: LinkageError) {
+      fail("Generated class $name cannot be loaded: $e")
+    }
+  }
 }
 
 fun String.evals(thing: Pair<String, Any?>, contextParameters: Boolean = false) {
   val compilationResult = compile(this, contextParameters = contextParameters)
   compilationResult.exitCode.shouldBe(KotlinCompilation.ExitCode.OK, compilationResult.messages)
+  compilationResult.loadAllClasses()
   val classesDirectory = compilationResult.outputDirectory
   val [variable, output] = thing
   eval(variable, classesDirectory) shouldBe output
