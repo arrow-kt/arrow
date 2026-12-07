@@ -10,7 +10,7 @@ import org.jetbrains.kotlin.GeneratedDeclarationKey
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
-import org.jetbrains.kotlin.compiler.plugin.devkit.finderForBuiltins as finderForBuiltinsDevKit
+import org.jetbrains.kotlin.compiler.plugin.devkit.finderForBuiltinsCompat
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.IrElement
 import org.jetbrains.kotlin.ir.builders.IrBuilderWithScope
@@ -81,10 +81,10 @@ class OpticsIrSymbols(private val ctx: IrPluginContext) {
   private val function2 get() = ctx.irBuiltIns.functionN(2).symbol
 
   fun IrPluginContext.findFunctions(callableId: CallableId): Collection<IrSimpleFunctionSymbol> =
-    finderForBuiltinsDevKit.findFunctions(callableId)
+    finderForBuiltinsCompat().findFunctions(callableId)
 
   fun IrPluginContext.findClass(classId: ClassId): IrClassSymbol? =
-    finderForBuiltinsDevKit.findClass(classId)
+    finderForBuiltinsCompat().findClass(classId)
 
   /** `PLens.Companion.invoke(get: (S) -> A, set: (S, B) -> T)`. */
   val lensInvoke: IrSimpleFunctionSymbol by lazy {
