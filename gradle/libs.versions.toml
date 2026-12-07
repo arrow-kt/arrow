@@ -25,7 +25,7 @@ jacksonAnnotations = "2.23"
 shadow = "9.6.1"
 kotlinWrappers = "2026.11.5"
 result4k="4.0.0.0"
-watchdog = "0.3.0"
+watchdog = "0.3.1"
 devkit = "0.2.0"
 
 [libraries]
