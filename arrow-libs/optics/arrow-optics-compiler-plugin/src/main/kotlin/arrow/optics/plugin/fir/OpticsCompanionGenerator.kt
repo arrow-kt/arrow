@@ -13,8 +13,6 @@ import org.jetbrains.kotlin.fir.caches.getValue
 import org.jetbrains.kotlin.fir.declarations.FirTypeParameterRef
 import org.jetbrains.kotlin.fir.declarations.utils.hasBackingFieldAttr
 import org.jetbrains.kotlin.fir.declarations.utils.isCompanion
-import org.jetbrains.kotlin.fir.expressions.builder.buildAnnotation
-import org.jetbrains.kotlin.fir.expressions.impl.FirEmptyAnnotationArgumentMapping
 import org.jetbrains.kotlin.fir.extensions.FirDeclarationGenerationExtension
 import org.jetbrains.kotlin.fir.extensions.FirDeclarationPredicateRegistrar
 import org.jetbrains.kotlin.fir.extensions.MemberGenerationContext
@@ -36,7 +34,6 @@ import org.jetbrains.kotlin.fir.symbols.impl.FirNamedFunctionSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirPropertySymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirRegularClassSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirTypeParameterSymbol
-import org.jetbrains.kotlin.fir.toFirResolvedTypeRef
 import org.jetbrains.kotlin.fir.types.ConeKotlinType
 import org.jetbrains.kotlin.fir.types.constructClassLikeType
 import org.jetbrains.kotlin.fir.types.constructType
@@ -86,6 +83,7 @@ class OpticsCompanionGenerator(session: FirSession) : FirDeclarationGenerationEx
   fun FirRegularClassSymbol.matches() = session.predicateBasedProvider.matches(OpticsPredicates.optics, this) &&
     runtimeAvailable &&
     FirOpticsExtractor.classKind(this) != OpticsClassKind.INELIGIBLE &&
+    (this.companionObjectSymbol != null || !FirOpticsExtractor.companionNameTaken(this)) &&
     (this.annotations.none { it.checkEvenIfUnresolved(OpticsNames.SERIALIZABLE_ANNOTATION) } || this.companionObjectSymbol != null)
 
   override fun getNestedClassifiersNames(classSymbol: FirClassSymbol<*>, context: NestedClassGenerationContext): Set<Name> {
@@ -127,7 +125,8 @@ class OpticsCompanionGenerator(session: FirSession) : FirDeclarationGenerationEx
 
   /** The single focus named [name] to generate as a member of [companion], if any. */
   private fun focusFor(companion: FirClassSymbol<*>, source: FirRegularClassSymbol, name: Name): FirFocus? {
-    if (name in FirOpticsExtractor.userMemberNames(companion)) return null
+    // inherited members are checked here, where supertypes are resolved (not in getCallableNamesForClass)
+    if (name in FirOpticsExtractor.takenMemberNames(companion, session)) return null
     return resolvedFoci.getValue(source).singleOrNull { it.opticName == name }
   }
 
@@ -154,6 +153,7 @@ class OpticsCompanionGenerator(session: FirSession) : FirDeclarationGenerationEx
     // `hasBackingField = false` does not reach Fir2Ir for a body-less default getter, which would
     // otherwise create a backing field for the property (review 1.2).
     property.hasBackingFieldAttr = false
+    property.propagateRequirementsOf(focus, session)
     return listOf(property.symbol)
   }
 
@@ -179,14 +179,7 @@ class OpticsCompanionGenerator(session: FirSession) : FirDeclarationGenerationEx
         source.constructType(funCones.toTypedArray(), false) to substitutor.substituteOrSelf(focus.focusType)
       }
     }
-    if (focus.potentiallyUnsafe) {
-      function.replaceAnnotations(
-        function.annotations + buildAnnotation {
-          annotationTypeRef = OpticsNames.POTENTIALLY_UNSAFE_COVARIANT_OPTIC.constructClassLikeType().toFirResolvedTypeRef()
-          argumentMapping = FirEmptyAnnotationArgumentMapping
-        },
-      )
-    }
+    function.propagateRequirementsOf(focus, session)
     return listOf(function.symbol)
   }
 

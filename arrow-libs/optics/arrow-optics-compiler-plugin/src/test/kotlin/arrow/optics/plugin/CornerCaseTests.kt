@@ -138,7 +138,7 @@ class CornerCaseTests {
   }
 
   @Test
-  fun `prism for a generic subclass with a phantom type parameter`() {
+  fun `prism for a generic subclass with a phantom type parameter works with opt-in`() {
     """
       |$`package`
       |$imports
@@ -147,6 +147,7 @@ class CornerCaseTests {
       |  companion object
       |}
       |
+      |@OptIn(PotentiallyUnsafeCovariantOptic::class)
       |val r = T.s<Int, String>().getOrNull(T.S<Int, String>(1)) == T.S<Int, String>(1)
       """.evals("r" to true)
   }
@@ -209,5 +210,76 @@ class CornerCaseTests {
         SourceFile.kotlin("LeafOptics.kt", "package p\nfun helper() = 1"),
       ),
     )
+  }
+
+  // ---- synthetic DSL file names must be unique ------------------------------------------
+
+  @Test
+  fun `nested class and top-level class with an underscore get different DSL files`() {
+    """
+      |$`package`
+      |$imports
+      |class Outer { @optics data class A(val v: Int) { companion object } }
+      |@optics data class Outer_A(val v: String) { companion object }
+      |@optics data class W(val a: Outer.A, val b: Outer_A) { companion object }
+      |val w = W(Outer.A(1), Outer_A("x"))
+      |val r = W.a.v.get(w).toString() + W.b.v.get(w)
+      """.evals("r" to "1x")
+  }
+
+  @Test
+  fun `segments with leading and trailing underscores get different DSL files`() {
+    """
+      |$`package`
+      |$imports
+      |class X_ { @optics data class Y(val v: Int) { companion object } }
+      |class X { @optics data class _Y(val v: String) { companion object } }
+      |@optics data class W(val a: X_.Y, val b: X._Y) { companion object }
+      |val w = W(X_.Y(1), X._Y("x"))
+      |val r = W.a.v.get(w).toString() + W.b.v.get(w)
+      """.evals("r" to "1x")
+  }
+
+  @Test
+  fun `DSL file names are injective`() {
+    val names = listOf(
+      listOf("Outer", "A"), listOf("Outer_A"), listOf("Outer_", "A"), listOf("Outer", "_A"),
+      listOf("Outer__A"), listOf("Outer", "", "A"), listOf("A__Optics"), listOf("A"), listOf("Outer_sA"),
+      listOf("Outer", "sA"), listOf("Outer_uA"), listOf("Outer", "uA"),
+    )
+    val files = names.map { arrow.optics.plugin.fir.dslFileName(it) }
+    kotlin.test.assertEquals(files.size, files.toSet().size, files.toString())
+    kotlin.test.assertEquals("Outer_A__Optics", arrow.optics.plugin.fir.dslFileName(listOf("Outer", "A")))
+  }
+
+  // ---- member extension properties are not components ------------------------------------
+
+  @Test
+  fun `sealed parent with a member extension property named like the shared property`() {
+    """
+      |$`package`
+      |$imports
+      |@optics sealed interface S {
+      |  val Int.id: Int get() = this
+      |  val id: String
+      |  data class A(override val id: String) : S
+      |  data class B(override val id: String, val n: Int) : S
+      |  companion object
+      |}
+      |val r = S.id.get(S.A("x")) + S.id.set(S.B("x", 1), "y")
+      """.evals("r" to "xB(id=y, n=1)")
+  }
+
+  @Test
+  fun `data class with a member extension property named like a component`() {
+    """
+      |$`package`
+      |$imports
+      |@optics data class X(val id: String, val n: Int) {
+      |  val Int.id: Int get() = this
+      |  companion object
+      |}
+      |val r = X.n.set(X("a", 1), 2) == X("a", 2) && X.id.get(X("a", 1)) == "a"
+      """.evals("r" to true)
   }
 }

@@ -25,7 +25,8 @@ jacksonAnnotations = "2.23"
 shadow = "9.6.1"
 kotlinWrappers = "2026.11.5"
 result4k="4.0.0.0"
-watchdog = "0.3.0"
+watchdog = "0.3.1"
+devkit = "0.2.0"
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -71,6 +72,7 @@ gradlePlugin-kover = { module = "org.jetbrains.kotlinx:kover-gradle-plugin", ver
 gradlePlugin-dokka = { module = "org.jetbrains.dokka:dokka-gradle-plugin", version.ref = "dokka" }
 gradlePlugin-publish = { module = "com.vanniktech.maven.publish.base:com.vanniktech.maven.publish.base.gradle.plugin", version.ref = "publish" }
 gradlePlugin-kotlin-watchdog = { module = "org.jetbrains.kotlin.library.api-watchdog:org.jetbrains.kotlin.library.api-watchdog.gradle.plugin", version.ref = "watchdog" }
+gradlePlugin-devkit-versionResolution = { module = "org.jetbrains.kotlin.compiler.plugin.devkit:version-resolution", version.ref = "devkit" }
 
 [bundles]
 testing = ["coroutines-test", "kotest-assertionsCore", "kotest-property"]
