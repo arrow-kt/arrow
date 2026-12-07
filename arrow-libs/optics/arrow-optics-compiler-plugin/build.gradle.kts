@@ -13,11 +13,10 @@ pluginDevKit {
   commandLineProcessor = "arrow.optics.plugin.fir.OpticsCommandLineProcessor"
   generateTestsEnabled = false
 
-  pluginPackage = "arrow.optics.plugin"
+  pluginId = "arrow.optics.plugin"
 
-  cliVersions(min = "2.3.0", max = "2.4.21", org.jetbrains.kotlin.compiler.plugin.devkit.BetaAndRc.NONE)
-  ideaVersions(min = "261", 263, includeRc = true, includeEap = true)
-  testAgainst("2.5.0")
+  cliVersions(min = "2.3.0", max = "2.5.20", org.jetbrains.kotlin.compiler.plugin.devkit.BetaAndRc.NONE)
+  ideaVersions(min = "261", 271, includeRc = true, includeEap = true)
 
   versionHierarchy {
     splitDev(2, 3, 20)
