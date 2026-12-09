@@ -13,7 +13,7 @@ repositories {
 
 pluginDevKit {
   compilerPlugin(project(":arrow-optics-compiler-plugin"))
-  pluginPackage = "arrow.optics.plugin"
+  pluginId = "arrow.optics.plugin"
   companionLibrary(project(":arrow-annotations"))
   companionLibrary(project(":arrow-optics"))
 }

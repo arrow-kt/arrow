@@ -33,14 +33,14 @@ class JvmCoreUtilsTest {
 
   @Test fun sortedMapFoldLeftAccumulatesEntriesInOrder() {
     val empty: SortedMap<Int, String> = TreeMap()
-    empty.foldLeft(TreeMap<Int, Int>()) { acc, (k, v) ->
+    empty.foldLeft(TreeMap<Int, Int>()) { acc, [k, v] ->
       acc.apply { put(k, v.length) }
     } shouldBe emptyMap()
 
     val source: SortedMap<Int, String> = TreeMap(mapOf(3 to "ccc", 1 to "a", 2 to "bb"))
     val visitedKeys = mutableListOf<Int>()
     val folded =
-      source.foldLeft(TreeMap<Int, Int>()) { acc, (k, v) ->
+      source.foldLeft(TreeMap<Int, Int>()) { acc, [k, v] ->
         visitedKeys.add(k)
         acc.apply { put(k, v.length) }
       }

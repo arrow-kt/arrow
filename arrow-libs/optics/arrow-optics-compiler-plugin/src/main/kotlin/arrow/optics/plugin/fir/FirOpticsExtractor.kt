@@ -16,24 +16,34 @@ import org.jetbrains.kotlin.descriptors.Visibility
 import org.jetbrains.kotlin.fir.FirElement
 import org.jetbrains.kotlin.fir.FirSession
 import org.jetbrains.kotlin.fir.declarations.DirectDeclarationsAccess
+import org.jetbrains.kotlin.fir.declarations.FirDeclarationOrigin
+import org.jetbrains.kotlin.fir.declarations.FirDeprecationInfo
 import org.jetbrains.kotlin.fir.declarations.FirResolvePhase
+import org.jetbrains.kotlin.fir.declarations.getOwnDeprecation
 import org.jetbrains.kotlin.fir.declarations.getSealedClassInheritors
 import org.jetbrains.kotlin.fir.declarations.primaryConstructorIfAny
 import org.jetbrains.kotlin.fir.declarations.processAllDeclarations
 import org.jetbrains.kotlin.fir.declarations.resolvePhase
+import org.jetbrains.kotlin.fir.declarations.utils.isCompanion
 import org.jetbrains.kotlin.fir.declarations.utils.isData
 import org.jetbrains.kotlin.fir.declarations.utils.isInlineOrValue
+import org.jetbrains.kotlin.fir.declarations.utils.isLocal
 import org.jetbrains.kotlin.fir.declarations.utils.visibility
 import org.jetbrains.kotlin.fir.expressions.FirAnnotation
 import org.jetbrains.kotlin.fir.expressions.FirAnnotationCall
 import org.jetbrains.kotlin.fir.expressions.FirPropertyAccessExpression
 import org.jetbrains.kotlin.fir.packageFqName
 import org.jetbrains.kotlin.fir.resolve.fullyExpandedType
+import org.jetbrains.kotlin.fir.resolve.lookupSuperTypes
 import org.jetbrains.kotlin.fir.resolve.providers.firProvider
 import org.jetbrains.kotlin.fir.resolve.providers.symbolProvider
 import org.jetbrains.kotlin.fir.resolve.substitution.substitutorByMap
+import org.jetbrains.kotlin.fir.resolve.toClassSymbol
 import org.jetbrains.kotlin.fir.resolve.toTypeParameterSymbol
+import org.jetbrains.kotlin.fir.scopes.impl.declaredMemberScope
+import org.jetbrains.kotlin.fir.symbols.FirBasedSymbol
 import org.jetbrains.kotlin.fir.symbols.SymbolInternals
+import org.jetbrains.kotlin.fir.symbols.impl.FirAnonymousInitializerSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirCallableSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirClassLikeSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirClassSymbol
@@ -43,20 +53,27 @@ import org.jetbrains.kotlin.fir.symbols.impl.FirRegularClassSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirTypeParameterSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirValueParameterSymbol
 import org.jetbrains.kotlin.fir.symbols.lazyResolveToPhase
+import org.jetbrains.kotlin.fir.types.ConeClassLikeType
 import org.jetbrains.kotlin.fir.types.ConeDefinitelyNotNullType
+import org.jetbrains.kotlin.fir.types.ConeFlexibleType
 import org.jetbrains.kotlin.fir.types.ConeKotlinType
 import org.jetbrains.kotlin.fir.types.ConeStarProjection
 import org.jetbrains.kotlin.fir.types.ConeTypeParameterType
 import org.jetbrains.kotlin.fir.types.FirResolvedTypeRef
 import org.jetbrains.kotlin.fir.types.FirUserTypeRef
+import org.jetbrains.kotlin.fir.types.ProjectionKind
 import org.jetbrains.kotlin.fir.types.classId
 import org.jetbrains.kotlin.fir.types.constructType
 import org.jetbrains.kotlin.fir.types.contains
 import org.jetbrains.kotlin.fir.types.isMarkedNullable
+import org.jetbrains.kotlin.fir.types.isNullableAny
+import org.jetbrains.kotlin.fir.types.isSomeFunctionType
 import org.jetbrains.kotlin.fir.types.type
 import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.Name
+import org.jetbrains.kotlin.name.SpecialNames
+import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.types.Variance
 
 /** A single base-optic focus discovered on the source class, as seen from FIR. */
@@ -77,10 +94,15 @@ data class FirFocus(
    */
   val visibility: Visibility = Visibilities.Public,
   /**
-   * For sealed shared-property lenses on a generic parent: `set` may not respect the type arguments,
+   * The optic may not respect the type arguments (a sealed shared-property lens whose `set` rebuilds a
+   * subclass at other arguments, or a prism whose subclass is not fully determined by its supertype),
    * so the optic requires opting into `PotentiallyUnsafeCovariantOptic`.
    */
   val potentiallyUnsafe: Boolean = false,
+  /** `@RequiresOptIn` markers of the declaration the optic exposes (property or subclass), propagated to the optic. */
+  val optInMarkers: List<ClassId> = emptyList(),
+  /** Deprecation of the declaration the optic exposes, propagated to the optic. */
+  val deprecation: FirDeprecationInfo? = null,
 )
 
 /** Reads `@optics`-annotated FIR class symbols and extracts the foci to generate. */
@@ -92,6 +114,8 @@ object FirOpticsExtractor {
   @OptIn(DirectDeclarationsAccess::class)
   fun classKind(symbol: FirRegularClassSymbol): OpticsClassKind {
     if (symbol.classKind != ClassKind.CLASS && symbol.classKind != ClassKind.INTERFACE) return OpticsClassKind.INELIGIBLE
+    // local classes cannot have a companion object
+    if (symbol.isLocal) return OpticsClassKind.INELIGIBLE
     return when {
       symbol.isData && symbol.classKind == ClassKind.CLASS -> OpticsClassKind.DATA
 
@@ -109,6 +133,16 @@ object FirOpticsExtractor {
 
   /** Whether the `arrow-optics` runtime the generated code refers to is on the classpath. */
   fun runtimeAvailable(session: FirSession): Boolean = session.symbolProvider.getClassLikeSymbolByClassId(OpticsNames.PLENS) != null
+
+  /**
+   * Whether [symbol] has no companion object but declares a nested classifier named `Companion`, which
+   * prevents generating one. Only reads raw FIR, so it is safe to call before status resolution.
+   */
+  @OptIn(DirectDeclarationsAccess::class)
+  fun companionNameTaken(symbol: FirRegularClassSymbol): Boolean = symbol.declarationSymbols.any {
+    it is FirClassLikeSymbol<*> && it.name == SpecialNames.DEFAULT_NAME_FOR_COMPANION_OBJECT &&
+      !(it is FirRegularClassSymbol && it.isCompanion)
+  }
 
   /**
    * Base optic foci to generate as companion members of [symbol], honouring the requested targets.
@@ -155,6 +189,22 @@ object FirOpticsExtractor {
       .mapNotNullTo(mutableSetOf()) { it.callableId?.callableName }
   }
 
+  /**
+   * Names of the members that [companion] inherits from its supertypes (other than `Any`). A generated
+   * optic with one of those names would silently override (or clash with) the inherited member.
+   * Requires resolved supertypes, so it must only be called during generation and checking.
+   */
+  fun inheritedMemberNames(companion: FirClassSymbol<*>?, session: FirSession): Set<Name> {
+    if (companion == null || keyOf(companion.origin) != null) return emptySet()
+    return lookupSuperTypes(companion, lookupInterfaces = true, deep = true, useSiteSession = session)
+      .filter { it.lookupTag.classId != StandardClassIds.Any }
+      .mapNotNull { it.lookupTag.toClassSymbol(session) }
+      .flatMapTo(mutableSetOf()) { session.declaredMemberScope(it, FirResolvePhase.RAW_FIR).getCallableNames() }
+  }
+
+  /** The names a generated optic in [companion] must not take: declared and inherited members. */
+  fun takenMemberNames(companion: FirClassSymbol<*>?, session: FirSession): Set<Name> = userMemberNames(companion) + inheritedMemberNames(companion, session)
+
   /** Names shared by more than one focus. */
   fun clashingNames(foci: List<FirFocus>): Set<Name> = foci.groupingBy { it.opticName }.eachCount().filterValues { it > 1 }.keys
 
@@ -162,6 +212,17 @@ object FirOpticsExtractor {
     OpticKind.LENS -> OpticsTargetKind.LENS
     OpticKind.ISO -> OpticsTargetKind.ISO
     OpticKind.PRISM -> OpticsTargetKind.PRISM
+  }
+
+  /**
+   * Whether the `@optics.copy` builder `copy(block)` would clash with the data-class `copy` of
+   * [symbol]: when the last constructor parameter has a function type, `x.copy { ... }` is applicable
+   * to both (an overload ambiguity), and with a single parameter the JVM signatures may even coincide.
+   */
+  fun copyConflictsWithDataCopy(symbol: FirRegularClassSymbol, session: FirSession): Boolean {
+    if (classKind(symbol) != OpticsClassKind.DATA) return false
+    val last = symbol.primaryConstructorIfAny(session)?.valueParameterSymbols?.lastOrNull() ?: return false
+    return last.resolvedReturnType.fullyExpandedType(session).isSomeFunctionType(session)
   }
 
   /** Whether the DSL composition extensions should be generated for [symbol]. */
@@ -174,16 +235,19 @@ object FirOpticsExtractor {
   @OptIn(SymbolInternals::class)
   fun dslFoci(source: FirRegularClassSymbol, resolveFocusTypes: Boolean, session: FirSession): List<FirFocus> {
     val isSealed = classKind(source) == OpticsClassKind.SEALED
-    val userNames = if (resolveFocusTypes) userMemberNames(source.companionObjectSymbol) else emptySet()
+    val userNames = if (resolveFocusTypes) takenMemberNames(source.companionObjectSymbol, session) else emptySet()
     return foci(source, resolveFocusTypes, session).filter { !(isSealed && it.kind == OpticKind.LENS) && it.opticName !in userNames }
   }
 
   /**
    * Visibility of the top-level DSL extensions for [focus], or `null` when they cannot be generated
    * because they would have to be `private` (in a synthetic file) or `protected` (review 1.1).
+   * The DSL refers to the base optic through the companion, so the companion's visibility counts too.
    */
+  @OptIn(SymbolInternals::class)
   fun dslVisibility(source: FirRegularClassSymbol, focus: FirFocus, session: FirSession): Visibility? {
-    val visibility = mostRestrictive(effectiveVisibility(source, session), focus.visibility)
+    val visibility = listOfNotNull(effectiveVisibility(source, session), focus.visibility, source.companionObjectSymbol?.visibility)
+      .fold(Visibilities.Public, ::mostRestrictive)
     return visibility.takeIf { isUsableTopLevelVisibility(it) }
   }
 
@@ -197,8 +261,26 @@ object FirOpticsExtractor {
     return computeTargets(classKind(symbol), requested, hasCopy)
   }
 
+  /** The targets requested in `@optics(targets = [...])`, without `OPTIONAL`. */
+  private fun requestedTargets(symbol: FirRegularClassSymbol): Set<OpticsTargetKind> = requestedTargetNames(symbol).mapNotNullTo(mutableSetOf()) {
+    when (it) {
+      "ISO" -> OpticsTargetKind.ISO
+      "LENS" -> OpticsTargetKind.LENS
+      "PRISM" -> OpticsTargetKind.PRISM
+      "DSL" -> OpticsTargetKind.DSL
+      // OPTIONAL is dropped (algo §2.3)
+      else -> null
+    }
+  }
+
+  /** Whether `OpticsTarget.OPTIONAL` is the only target listed, which then means "everything" (algo §2.3). */
+  fun listsOnlyOptional(symbol: FirRegularClassSymbol): Boolean = requestedTargetNames(symbol) == setOf("OPTIONAL")
+
+  /** Whether the `targets` of `@optics` explicitly list [target]. */
+  fun explicitlyRequests(symbol: FirRegularClassSymbol, target: OpticsTargetKind): Boolean = target.name in requestedTargetNames(symbol)
+
   /**
-   * Parse the `targets` array of `@optics(...)`, collecting the referenced [OpticsTargetKind]s.
+   * Parse the `targets` array of `@optics(...)`, collecting the names of the referenced `OpticsTarget` entries.
    *
    * We walk the *raw* annotation argument expressions (only the annotation's class id is forced to
    * resolve) and read the referenced enum-entry names. This is robust to the resolution phase at
@@ -206,30 +288,27 @@ object FirOpticsExtractor {
    * the argument mapping may not yet be populated when `getCallableNamesForClass` runs (review §2.6).
    */
   @OptIn(SymbolInternals::class)
-  private fun requestedTargets(symbol: FirRegularClassSymbol): Set<OpticsTargetKind> {
+  private fun requestedTargetNames(symbol: FirRegularClassSymbol): Set<String> {
     val annotation = symbol.annotations.firstOrNull { it.checkEvenIfUnresolved(OpticsNames.OPTICS_ANNOTATION) }
     if (annotation !is FirAnnotationCall) return emptySet()
 
-    val found = mutableSetOf<OpticsTargetKind>()
+    val found = mutableSetOf<String>()
     val collector = object : FirVisitorVoid() {
       override fun visitElement(element: FirElement) {
         element.acceptChildren(this)
       }
 
       override fun visitPropertyAccessExpression(propertyAccessExpression: FirPropertyAccessExpression) {
-        when (propertyAccessExpression.calleeReference.name.asString()) {
-          "ISO" -> found += OpticsTargetKind.ISO
-          "LENS" -> found += OpticsTargetKind.LENS
-          "PRISM" -> found += OpticsTargetKind.PRISM
-          "DSL" -> found += OpticsTargetKind.DSL
-          // OPTIONAL is silently dropped (algo §2.3)
-        }
+        val name = propertyAccessExpression.calleeReference.name.asString()
+        if (name in TARGET_NAMES) found += name
         propertyAccessExpression.acceptChildren(this)
       }
     }
     annotation.argumentList.arguments.forEach { it.accept(collector, null) }
     return found
   }
+
+  private val TARGET_NAMES = setOf("ISO", "LENS", "PRISM", "OPTIONAL", "DSL")
 
   /**
    * LENS foci for abstract properties that are uniform across every (data-class) subclass of a
@@ -310,9 +389,19 @@ object FirOpticsExtractor {
           },
         ),
         potentiallyUnsafe = potentiallyUnsafe,
+        optInMarkers = optInMarkersOf(prop, session),
+        deprecation = deprecationOf(prop, session),
       )
     }
   }
+
+  /** The `@RequiresOptIn` markers [symbol] is annotated with. */
+  private fun optInMarkersOf(symbol: FirBasedSymbol<*>?, session: FirSession): List<ClassId> = symbol?.resolvedAnnotationClassIds.orEmpty().filter { id ->
+    session.symbolProvider.getClassLikeSymbolByClassId(id)?.resolvedAnnotationClassIds?.contains(OpticsNames.REQUIRES_OPT_IN) == true
+  }.distinct()
+
+  /** The deprecation [symbol] declares itself (not inherited from its container). */
+  private fun deprecationOf(symbol: FirBasedSymbol<*>?, session: FirSession): FirDeprecationInfo? = symbol?.getOwnDeprecation(session, null)
 
   /** The arguments that [sub] gives to [parent] in its direct supertype, e.g. `[String, C]` for `Sub<C> : Parent<String, C>`. */
   private fun supertypeArguments(sub: FirClassSymbol<*>, parent: FirRegularClassSymbol, session: FirSession): List<ConeKotlinType>? {
@@ -329,6 +418,9 @@ object FirOpticsExtractor {
    * parameter occurs nowhere else (in other supertype arguments or other constructor parameters).
    * Otherwise (a fixed argument like `Base<String>`, or a forwarded parameter shared with a sibling
    * field like `MutableList<B>`), `set` may build a value whose fields disagree on the argument.
+   * The forwarded parameter must also accept every argument of `P`: its bounds must follow from
+   * those of `P` (`Sub<B : Number> : Parent<B>` under `Parent<out A>` may be rebuilt as `Sub<String>`),
+   * and no other parameter of [sub] may be bounded by it.
    */
   private fun isPotentiallyUnsafe(
     propType: ConeKotlinType,
@@ -347,7 +439,22 @@ object FirOpticsExtractor {
       ?.takeIf { it in sub.typeParameterSymbols }
       ?: return@any true
     args.withIndex().any { [j, other] -> j != i && other.mentions(forwarded, session) } ||
-      ctor.valueParameterSymbols.any { it.name != propName && it.resolvedReturnType.mentions(forwarded, session) }
+      ctor.valueParameterSymbols.any { it.name != propName && it.resolvedReturnType.mentions(forwarded, session) } ||
+      !boundsFollow(forwarded, param, session) ||
+      sub.typeParameterSymbols.any { other -> other != forwarded && other.resolvedBounds.any { it.coneType.mentions(forwarded, session) } }
+  }
+
+  /**
+   * Whether every argument allowed for [parentParam] is also allowed for [forwarded]: each non-trivial
+   * bound of [forwarded], written in terms of [parentParam], is one of the bounds of [parentParam].
+   */
+  private fun boundsFollow(forwarded: FirTypeParameterSymbol, parentParam: FirTypeParameterSymbol, session: FirSession): Boolean {
+    val toParent = substitutorByMap(mapOf(forwarded to parentParam.constructType()), session)
+    val parentBounds = parentParam.resolvedBounds.map { it.coneType }
+    return forwarded.resolvedBounds.map { it.coneType }.filterNot { it.isNullableAny }.all { bound ->
+      val expected = toParent.substituteOrSelf(bound)
+      parentBounds.any { sameType(it, expected) }
+    }
   }
 
   private fun ConeKotlinType.mentions(param: FirTypeParameterSymbol, session: FirSession): Boolean = contains { (it as? ConeTypeParameterType)?.toTypeParameterSymbol(session) == param }
@@ -418,6 +525,9 @@ object FirOpticsExtractor {
     }
   }
 
+  /** Whether the sealed type [symbol] has any (direct) subclass. Requires resolved supertypes. */
+  fun hasSealedInheritors(symbol: FirRegularClassSymbol, session: FirSession): Boolean = symbol.getSealedClassInheritors(session, resolveSupertypes = true).symbols.isNotEmpty()
+
   /** One PRISM focus per direct sealed subclass (algo §6). */
   private fun prismFoci(symbol: FirRegularClassSymbol, session: FirSession, resolveFocusTypes: Boolean): List<FirFocus> {
     val inheritors = symbol.getSealedClassInheritors(session, resolveSupertypes = resolveFocusTypes)
@@ -429,32 +539,150 @@ object FirOpticsExtractor {
     return inheritors.symbols.map { sub -> prismFocus(symbol, sub, resolveFocusTypes, session) }
   }
 
-  private fun prismFocus(symbol: FirRegularClassSymbol, sub: FirClassSymbol<*>, resolveFocusTypes: Boolean, session: FirSession): FirFocus = FirFocus(
-    kind = OpticKind.PRISM,
-    opticName = lowercaseFirst(sub.classId.shortClassName),
-    focusType = if (resolveFocusTypes) sub.constructType(Array(sub.typeParameterSymbols.size) { ConeStarProjection }, false) else null,
-    subclass = sub,
+  private fun prismFocus(symbol: FirRegularClassSymbol, sub: FirClassSymbol<*>, resolveFocusTypes: Boolean, session: FirSession): FirFocus {
+    if (!resolveFocusTypes) {
+      return FirFocus(kind = OpticKind.PRISM, opticName = lowercaseFirst(sub.classId.shortClassName), focusType = null, subclass = sub)
+    }
     // The subclass's (direct) supertype that mentions the sealed parent, e.g. `Parent<String, C>`.
-    refinedSource = if (resolveFocusTypes) {
-      sub.resolvedSuperTypes.map { it.fullyExpandedType(session) }.firstOrNull { it.classId == symbol.classId }
-    } else {
-      null
-    },
-    // the prism mentions the subclass in its type
-    visibility = if (resolveFocusTypes && sub is FirRegularClassSymbol) memberVisibility(classChainVisibilities(sub, session)) else Visibilities.Public,
-  )
+    val refinedSource = sub.resolvedSuperTypes.map { it.fullyExpandedType(session) }.firstOrNull { it.classId == symbol.classId }
+    return FirFocus(
+      kind = OpticKind.PRISM,
+      opticName = lowercaseFirst(sub.classId.shortClassName),
+      focusType = sub.constructType(Array(sub.typeParameterSymbols.size) { ConeStarProjection }, false),
+      subclass = sub,
+      refinedSource = refinedSource,
+      // the prism mentions the subclass in its type
+      visibility = if (sub is FirRegularClassSymbol) memberVisibility(classChainVisibilities(sub, session)) else Visibilities.Public,
+      potentiallyUnsafe = isPotentiallyUnsafePrism(symbol, sub, refinedSource, session),
+      optInMarkers = optInMarkersOf(sub, session),
+      deprecation = deprecationOf(sub, session),
+    )
+  }
+
+  /**
+   * Whether the prism `fun <Bs> sub(): Prism<Parent<args(Bs)>, Sub<Bs>>` of a generic parent may view a
+   * value at other type arguments than those it was built with. A value `Sub<Cs>` matched by the prism
+   * is a `Parent<args(Cs)>`, which must be a subtype of `Parent<args(Bs)>`. This should imply
+   * `Sub<Cs> <: Sub<Bs>`, so each parameter `B` of the subclass must be *determined* by the parent:
+   *
+   * * `B` occurs (not nullable) in the argument of an *invariant* parameter of the parent, which pins
+   *   it exactly: `Sub<B> : Parent<B>` or `Sub<B> : Parent<List<B>>` under `Parent<A>`;
+   * * or the argument of a parameter of the parent declared `out` (`in`) is exactly `B`, and `B` itself
+   *   is covariant (contravariant) in `Sub`: `Content<out D> : LCE<D>` under `LCE<out D>`.
+   *
+   * Otherwise, the subclass parameter is unconstrained, e.g. a phantom `Sub<A, X> : Parent<A>`, or an
+   * invariant `Sub<A>(val xs: MutableList<A>) : Parent<A>` under `Parent<out A>`, whose prism gives a
+   * `Sub<Any>` view of a `Sub<Int>`.
+   */
+  private fun isPotentiallyUnsafePrism(parent: FirRegularClassSymbol, sub: FirClassSymbol<*>, refinedSource: ConeKotlinType?, session: FirSession): Boolean {
+    val parentParams = parent.typeParameterSymbols
+    if (parentParams.isEmpty() || sub.typeParameterSymbols.isEmpty()) return false
+    val args = refinedSource?.typeArguments ?: return false
+    return sub.typeParameterSymbols.any { b ->
+      val determined = parentParams.indices.any { i ->
+        val arg = args.getOrNull(i)?.type ?: return@any false
+        val parentVariance = parentParams[i].variance
+        when {
+          parentVariance == Variance.INVARIANT -> arg.pins(b, session)
+          !arg.isExactly(b, session) -> false
+          else -> when (effectiveVariance(b, sub, session)) {
+            Variance.INVARIANT -> false
+            Variance.OUT_VARIANCE -> parentVariance == Variance.OUT_VARIANCE
+            Variance.IN_VARIANCE -> parentVariance == Variance.IN_VARIANCE
+          }
+        }
+      }
+      !determined
+    }
+  }
+
+  /** Whether [this] is exactly the (non-nullable) type parameter [param]. */
+  private fun ConeKotlinType.isExactly(param: FirTypeParameterSymbol, session: FirSession): Boolean = this is ConeTypeParameterType && !isMarkedNullable && toTypeParameterSymbol(session) == param
+
+  /**
+   * Whether type equality with [this] determines [param]: it occurs as a non-nullable type parameter
+   * type, possibly nested in class type arguments (`B`, `List<B>`, but not `B?` or `B & Any`).
+   */
+  private fun ConeKotlinType.pins(param: FirTypeParameterSymbol, session: FirSession): Boolean = when (this) {
+    is ConeTypeParameterType -> isExactly(param, session)
+    is ConeClassLikeType -> typeArguments.any { it.type?.pins(param, session) == true }
+    else -> false
+  }
+
+  /**
+   * The variance [param] has in [owner]: the declared one, or `out` when it could have been declared
+   * `out` (it only occurs in covariant positions of the constructor properties and supertypes, and
+   * [owner] declares no other member), which is the usual shape of `data class Ok<A>(val value: A)`.
+   */
+  @OptIn(DirectDeclarationsAccess::class)
+  private fun effectiveVariance(param: FirTypeParameterSymbol, owner: FirClassSymbol<*>, session: FirSession): Variance {
+    if (param.variance != Variance.INVARIANT) return param.variance
+    val ctor = owner.primaryConstructorIfAny(session) ?: return Variance.INVARIANT
+    val ctorProperties = ctor.valueParameterSymbols.map { it.name }.toSet()
+    val members = owner.declarationSymbols.filter { it.origin == FirDeclarationOrigin.Source && it !is FirConstructorSymbol && it !is FirClassLikeSymbol<*> && it !is FirAnonymousInitializerSymbol }
+    val onlyCtorProperties = members.all { it is FirPropertySymbol && it.name in ctorProperties }
+    if (!onlyCtorProperties) return Variance.INVARIANT
+    val covariant = members.all { prop ->
+      prop as FirPropertySymbol
+      prop.visibility == Visibilities.Private || (!prop.isVar && prop.resolvedReturnType.occursOnlyWith(param, Polarity.OUT, session))
+    } && owner.resolvedSuperTypes.all { it.occursOnlyWith(param, Polarity.OUT, session) }
+    return if (covariant) Variance.OUT_VARIANCE else Variance.INVARIANT
+  }
+
+  private enum class Polarity {
+    OUT,
+    IN,
+    INVARIANT,
+    ;
+
+    fun flip(): Polarity = when (this) {
+      OUT -> IN
+      IN -> OUT
+      INVARIANT -> INVARIANT
+    }
+  }
+
+  /** Whether every occurrence of [param] in [this] type, itself at [polarity], is covariant. */
+  private fun ConeKotlinType.occursOnlyWith(param: FirTypeParameterSymbol, polarity: Polarity, session: FirSession): Boolean = when (this) {
+    is ConeTypeParameterType -> toTypeParameterSymbol(session) != param || polarity == Polarity.OUT
+    is ConeDefinitelyNotNullType -> original.occursOnlyWith(param, polarity, session)
+    is ConeFlexibleType -> lowerBound.occursOnlyWith(param, polarity, session) && upperBound.occursOnlyWith(param, polarity, session)
+    is ConeClassLikeType -> {
+      val expanded = fullyExpandedType(session)
+      val declared = expanded.lookupTag.toClassSymbol(session)?.typeParameterSymbols
+      expanded.typeArguments.withIndex().all { [i, argument] ->
+        val type = argument.type ?: return@all true // star projection
+        val variance = when (argument.kind) {
+          ProjectionKind.OUT -> Variance.OUT_VARIANCE
+          ProjectionKind.IN -> Variance.IN_VARIANCE
+          else -> declared?.getOrNull(i)?.variance ?: Variance.INVARIANT
+        }
+        val argumentPolarity = when (variance) {
+          Variance.OUT_VARIANCE -> polarity
+          Variance.IN_VARIANCE -> polarity.flip()
+          Variance.INVARIANT -> Polarity.INVARIANT
+        }
+        type.occursOnlyWith(param, argumentPolarity, session)
+      }
+    }
+    else -> !mentions(param, session)
+  }
 
   /** One focus per primary-constructor value parameter (LENS for data, ISO for value classes). */
   private fun constructorFoci(symbol: FirRegularClassSymbol, session: FirSession, kind: OpticKind, resolveFocusTypes: Boolean): List<FirFocus> {
     val ctor = symbol.primaryConstructorIfAny(session) ?: return emptyList()
     return ctor.valueParameterSymbols.map { param: FirValueParameterSymbol ->
+      if (!resolveFocusTypes) return@map FirFocus(kind = kind, opticName = param.name, focusType = null, componentName = param.name)
+      val property = symbol.declaredProperty(param.name)
       FirFocus(
         kind = kind,
         opticName = param.name,
-        focusType = if (resolveFocusTypes) param.resolvedReturnType else null,
+        focusType = param.resolvedReturnType,
         componentName = param.name,
         // `get` reads the property, `set`/`reverseGet` call the constructor
-        visibility = if (resolveFocusTypes) memberVisibility(listOfNotNull(ctor.visibility, symbol.declaredProperty(param.name)?.visibility)) else Visibilities.Public,
+        visibility = memberVisibility(listOfNotNull(ctor.visibility, property?.visibility)),
+        optInMarkers = optInMarkersOf(property, session),
+        deprecation = deprecationOf(property, session),
       )
     }
   }
