@@ -86,8 +86,8 @@ fun buildCompilation(
   this.sources = sources.toList()
   this.verbose = false
   this.allWarningsAsErrors = allWarningsAsErrors
-  this.languageVersion = "2.2"
-  this.apiVersion = "2.2"
+  this.languageVersion = "2.3"
+  this.apiVersion = "2.3"
   if (contextParameters) {
     this.kotlincArguments = listOf("-Xcontext-parameters")
   }

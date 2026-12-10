@@ -1,14 +1,14 @@
 [versions]
 animalSniffer = "2.0.1"
 coroutines = "1.11.0"
-classgraph = "6.0.2"
-dokka = "2.3.0"
+classgraph = "6.0.3"
+dokka = "2.3.1"
 kotest = "6.2.7"
 kover = "0.9.11"
 kotlin = "2.5.0"
-kotlinCompileTesting = "0.15.0"
+kotlinCompileTesting = "0.16.0"
 knit = "0.5.1"
-kspVersion = "2.3.14"
+kspVersion = "2.3.15"
 kotlinxSerialization = "1.13.0"
 ktor = "3.6.2"
 mockWebServer = "5.5.1"
@@ -23,7 +23,7 @@ jackson2 = "2.23.0"
 jackson = "3.3.0"
 jacksonAnnotations = "2.23"
 shadow = "9.6.1"
-kotlinWrappers = "2026.11.5"
+kotlinWrappers = "2026.12.0"
 result4k="4.0.0.0"
 watchdog = "0.3.1"
 devkit = "0.2.0"
@@ -62,6 +62,7 @@ ktor-server-contentNegotiation = { module = "io.ktor:ktor-server-content-negotia
 ktor-server-resources = { group = "io.ktor", name = "ktor-server-resources", version.ref = "ktor" }
 ktor-serialization-kotlinxJson = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 result4k = { module = "dev.forkhandles:result4k", version.ref = "result4k" }
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composePlugin" }
 # required for the convention plugin
 gradlePlugin-kotlin-base = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 gradlePlugin-kotlin-multiplatform = { module = "org.jetbrains.kotlin.multiplatform:org.jetbrains.kotlin.multiplatform.gradle.plugin", version.ref = "kotlin" }
@@ -92,5 +93,4 @@ compose-jetbrains = { id = "org.jetbrains.compose", version.ref = "composePlugin
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 android-kmp = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
-kotlin-watchdog = { id = "org.jetbrains.kotlin.library.api-watchdog", version.ref = "watchdog" }
 kotlin-watchdog-aggregation = { id = "org.jetbrains.kotlin.library.api-watchdog-report-aggregation", version.ref = "watchdog" }
