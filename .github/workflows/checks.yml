@@ -361,7 +361,43 @@ jobs:
           commit_message: Auto-update API files
           file_pattern: arrow-libs/**/api/*.api
 
-  gradle:
+  # Decides whether the (slow) optics plugin tests need to run.
+  # Outside pull requests (e.g. 'warm-cache' on 'main') they always run.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      optics-plugin: ${{ steps.filter.outputs.optics-plugin }}
+
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          # the PR merge commit plus its first parent (the base branch tip)
+          fetch-depth: 2
+
+      - name: Detect changed files
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "optics-plugin=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # HEAD is the merge of the PR into its base, so HEAD^1..HEAD
+          # is exactly what the PR changes
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          echo "$changed"
+          if grep -qE '^(arrow-libs/optics/|buildSrc/|gradle-test/|gradle/|build\.gradle\.kts$|settings\.gradle\.kts$|test-optics-gradle-plugin\.sh$)' <<< "$changed"; then
+            echo "optics-plugin=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "optics-plugin=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  optics-plugin:
+    needs: changes
+    if: needs.changes.outputs.optics-plugin == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
