@@ -8,7 +8,7 @@ kover = "0.9.11"
 kotlin = "2.5.0"
 kotlinCompileTesting = "0.16.0"
 knit = "0.5.1"
-kspVersion = "2.3.14"
+kspVersion = "2.3.15"
 kotlinxSerialization = "1.13.0"
 ktor = "3.6.2"
 mockWebServer = "5.5.1"
@@ -93,5 +93,4 @@ compose-jetbrains = { id = "org.jetbrains.compose", version.ref = "composePlugin
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 android-kmp = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
-kotlin-watchdog = { id = "org.jetbrains.kotlin.library.api-watchdog", version.ref = "watchdog" }
 kotlin-watchdog-aggregation = { id = "org.jetbrains.kotlin.library.api-watchdog-report-aggregation", version.ref = "watchdog" }
