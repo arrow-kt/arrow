@@ -109,12 +109,11 @@ public fun <A> saga(
  */
 public suspend fun <A> Saga<A>.transact(): A {
   val builder = SagaBuilder()
-  return guaranteeCase({ invoke(builder) }) { res ->
-    when (res) {
-      null -> builder.totalCompensation()
-      else -> Unit
-    }
-  }
+  return guaranteeCase(
+    fa = { invoke(builder) },
+    onSuccess = { },
+    onFailure = { builder.totalCompensation() },
+  )
 }
 
 /** DSL Marker for the SagaEffect DSL */
@@ -139,17 +138,18 @@ internal class SagaBuilder(
     action: suspend SagaActionStep.() -> A,
     compensation: suspend (A) -> Unit
   ): A =
-    guaranteeCase({ action(SagaActionStep) }) { res ->
-      // This action failed, so we have no compensate to push on the stack
+    guaranteeCase(
+      fa = { action(SagaActionStep) },
       // the compensation stack will run in the `transact` stage, this is just the builder
-      when (res) {
-        null -> Unit
-        else -> stack.update(
+      onSuccess = { res ->
+        stack.update(
           function = { listOf(suspend { compensation(res) }) + it },
           transform = { _, new -> @Suppress("UNUSED_EXPRESSION") new }
         )
-      }
-    }
+      },
+      // This action failed, so we have no compensate to push on the stack
+      onFailure = { },
+    )
 
   @PublishedApi
   internal suspend fun totalCompensation() {
@@ -166,19 +166,22 @@ internal class SagaBuilder(
   }
 }
 
+// The outcome is passed to separate callbacks rather than as a nullable value,
+// so that an action that successfully returns `null` is not treated as a failure.
 private suspend fun <A> guaranteeCase(
   fa: suspend () -> A,
-  finalizer: suspend (value: A?) -> Unit
+  onSuccess: suspend (value: A) -> Unit,
+  onFailure: suspend () -> Unit,
 ): A {
   val res =
     try {
       fa()
     } catch (e: CancellationException) {
-      runReleaseAndRethrow(e) { finalizer(null) }
+      runReleaseAndRethrow(e) { onFailure() }
     } catch (t: Throwable) {
-      runReleaseAndRethrow(t) { finalizer(null) }
+      runReleaseAndRethrow(t) { onFailure() }
     }
-  withContext(NonCancellable) { finalizer(res) }
+  withContext(NonCancellable) { onSuccess(res) }
   return res
 }
 
