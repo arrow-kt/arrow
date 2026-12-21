@@ -26,7 +26,6 @@ import org.jetbrains.kotlin.fir.declarations.processAllDeclarations
 import org.jetbrains.kotlin.fir.declarations.resolvePhase
 import org.jetbrains.kotlin.fir.declarations.utils.isCompanion
 import org.jetbrains.kotlin.fir.declarations.utils.isData
-import org.jetbrains.kotlin.fir.declarations.utils.isInlineOrValue
 import org.jetbrains.kotlin.fir.declarations.utils.isLocal
 import org.jetbrains.kotlin.fir.declarations.utils.visibility
 import org.jetbrains.kotlin.fir.expressions.FirAnnotation
@@ -119,7 +118,7 @@ object FirOpticsExtractor {
     return when {
       symbol.isData && symbol.classKind == ClassKind.CLASS -> OpticsClassKind.DATA
 
-      symbol.isInlineOrValue && symbol.classKind == ClassKind.CLASS -> {
+      symbol.isValueCompat && symbol.classKind == ClassKind.CLASS -> {
         // an iso needs exactly one field (multi-field value classes are ineligible)
         val ctor = symbol.declarationSymbols.filterIsInstance<FirConstructorSymbol>().firstOrNull { it.isPrimary }
         if (ctor?.valueParameterSymbols?.size == 1) OpticsClassKind.VALUE else OpticsClassKind.INELIGIBLE
@@ -785,3 +784,5 @@ private class SealedInheritors(val symbols: Set<FirClassSymbol<*>>, val allAreRe
     val Empty = SealedInheritors(emptySet(), allAreResolved = true)
   }
 }
+
+internal expect val FirRegularClassSymbol.isValueCompat: Boolean
