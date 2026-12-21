@@ -19,6 +19,7 @@ import arrow.core.raise.RaiseAccumulate.Ok
 import arrow.core.raise.RaiseAccumulate.Value
 import arrow.core.toNonEmptyListOrNull
 import arrow.core.wrapAsNonEmptySetOrThrow
+import kotlinx.library.watchdog.IntentionallyExposedInternalApiForBackwardsCompatibility
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind.AT_LEAST_ONCE
 import kotlin.contracts.InvocationKind.AT_MOST_ONCE
@@ -871,8 +872,9 @@ public inline fun <Error, A, R> accumulate(
  * Allows binding both [Either] and [EitherNel] values for [Either.Left] types of [Error].
  * It extends [Raise] of [Error], and allows working over [Raise] of [NonEmptyList] of [Error] as well.
  */
-@OptIn(ExperimentalSubclassOptIn::class, ExperimentalRaiseAccumulateApi::class)
+@OptIn(ExperimentalRaiseAccumulateApi::class)
 @Suppress("DEPRECATION")
+@IntentionallyExposedInternalApiForBackwardsCompatibility
 @SubclassOptInRequired(ExperimentalRaiseAccumulateApi::class)
 public open class RaiseAccumulate<Error> @ExperimentalRaiseAccumulateApi constructor(
   accumulate: Accumulate<Error>,
@@ -891,6 +893,10 @@ public open class RaiseAccumulate<Error> @ExperimentalRaiseAccumulateApi constru
   private constructor(listAccumulate: ListAccumulate<Error>) : this(listAccumulate, listAccumulate, listAccumulate::raiseSingle)
 
   override fun raise(r: Error): Nothing = raiseErrorsWith(r)
+
+  @ExperimentalTraceApi
+  override val isTraced: Boolean
+    get() = raise.isTraced
 
   public override fun <K, A> Map<K, Either<Error, A>>.bindAll(): Map<K, A> =
     raise.mapValuesOrAccumulate(this) { it.value.bind() }
@@ -989,7 +995,6 @@ public open class RaiseAccumulate<Error> @ExperimentalRaiseAccumulateApi constru
   @Deprecated("Binary compatibility", level = DeprecationLevel.HIDDEN)
   internal fun hasErrors(): Boolean = hasAccumulatedErrors
 
-  @Suppress("KotlinUnreachableCode") // wrong inspection
   @OptIn(ExperimentalRaiseAccumulateApi::class)
   @PublishedApi
   @Deprecated("Binary compatibility", level = DeprecationLevel.WARNING)
@@ -1087,7 +1092,7 @@ public open class RaiseAccumulate<Error> @ExperimentalRaiseAccumulateApi constru
   @JvmName("bindAllIor")
   @ExperimentalRaiseAccumulateApi
   public fun <K, V> Map<K, Ior<Error, V>>.bindAll(): Map<K, V> =
-    mapValuesOrAccumulate { (_, v) -> v.bind() }
+    mapValuesOrAccumulate { [_, v] -> v.bind() }
 }
 
 @ExperimentalRaiseAccumulateApi
@@ -1103,6 +1108,10 @@ private class ListAccumulate<Error>(private val raise: Raise<NonEmptyList<Error>
 
   fun raiseSingle(r: Error): Nothing = raise.raise(NonEmptyList(list + r))
   override fun raise(r: NonEmptyList<Error>) = raise.raise(NonEmptyList(list + r.all))
+
+  @ExperimentalTraceApi
+  override val isTraced: Boolean
+    get() = raise.isTraced
 
   // only valid if list is not empty
   // errors are never removed from `list`, so once this is valid, it stays valid

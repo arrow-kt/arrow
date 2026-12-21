@@ -22,9 +22,10 @@ public class SuspendAppScope internal constructor(
  *
  * @param context the [CoroutineContext] where [block] will execute. Use [EmptyCoroutineContext] to
  *   create an `CoroutineDispatcher` for the main thread and run there instead.
- * @param timeout the maximum backpressure time that can be applied to the process. This emulates a
- *   `SIGKILL` command, and after the [timeout] is passed the App will forcefully shut down
- *   regardless of finalizers.
+ * @param timeout the maximum time to wait for the application coroutine to finish after SIGINT or SIGTERM.
+ *   On JVM, a signalled shutdown retains the signal exit status
+ *   (`128 + signal number`, for example `143` for SIGTERM), even if this timeout expires.
+ *   On Native, JS, and WasmJS, a shutdown timeout exits with `-1` (`255` on Unix-like systems).
  * @param block the lambda of the actual application.
  */
 public fun SuspendApp(

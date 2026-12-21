@@ -21,6 +21,10 @@ object OpticsNames {
   /** Opt-in marker for lenses whose `set` may not respect covariant type arguments */
   val POTENTIALLY_UNSAFE_COVARIANT_OPTIC = ClassId(ARROW_OPTICS_PACKAGE, Name.identifier("PotentiallyUnsafeCovariantOptic"))
 
+  val REQUIRES_OPT_IN = ClassId(FqName("kotlin"), Name.identifier("RequiresOptIn"))
+  val DEPRECATED = ClassId(FqName("kotlin"), Name.identifier("Deprecated"))
+  val DEPRECATION_LEVEL = ClassId(FqName("kotlin"), Name.identifier("DeprecationLevel"))
+
   val SERIALIZABLE_ANNOTATION = ClassId(KOTLINX_SERIALIZATION_PACKAGE, Name.identifier("Serializable"))
   // val SERIALIZABLE_ANNOTATION_FQNAME: FqName = SERIALIZABLE_ANNOTATION.asSingleFqName()
 

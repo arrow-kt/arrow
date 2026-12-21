@@ -8,6 +8,7 @@ dependencies {
   implementation(kotlin("stdlib"))
   api(projects.arrowCore)
   compileOnly(libs.squareup.retrofit.lib)
+  apiWatchdogExemptNonTransitive(libs.squareup.retrofit.lib)
 
   testImplementation(projects.arrowCore)
   testImplementation(kotlin("test"))

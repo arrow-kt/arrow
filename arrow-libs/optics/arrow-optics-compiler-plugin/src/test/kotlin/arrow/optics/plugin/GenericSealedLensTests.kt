@@ -180,7 +180,68 @@ class GenericSealedLensTests {
     compilation.classpaths = compilation.classpaths.drop(1)
     val result = compilation.compile()
     result.exitCode shouldBe KotlinCompilation.ExitCode.OK
-    result.messages shouldContain "The lens 'prop' is not generated because setting it may not respect covariant type arguments"
-    result.messages shouldNotContain "The lens 'tag'"
+    result.messages shouldContain "The optic 'prop' is not generated because it may not respect the type arguments"
+    result.messages shouldNotContain "The optic 'tag'"
+  }
+}
+
+/** The bounds of forwarded type parameters in generic sealed shared-property lenses. */
+class GenericSealedLensBoundsTests {
+  private val optIn = "Potentially unsafe optic because of a covariant type argument"
+
+  @Test
+  fun `forwarded parameter with a stricter bound requires opt-in`() {
+    """
+      |$`package`
+      |$imports
+      |@optics sealed class Parent<out A> {
+      |  abstract val value: A
+      |  data class Sub<B : Number>(override val value: B) : Parent<B>()
+      |  companion object
+      |}
+      |val l = Parent.value<Any>()
+      """.failsWith { optIn in it }
+  }
+
+  @Test
+  fun `forwarded parameter bounding another parameter requires opt-in`() {
+    """
+      |$`package`
+      |$imports
+      |@optics sealed class Parent<out A> {
+      |  abstract val value: A
+      |  data class Sub<B, C : List<B>>(override val value: B, val c: C) : Parent<B>()
+      |  companion object
+      |}
+      |val l = Parent.value<Any>()
+      """.failsWith { optIn in it }
+  }
+
+  @Test
+  fun `forwarded parameter with the same bound as the parent is safe`() {
+    """
+      |$`package`
+      |$imports
+      |@optics sealed class Parent<out A : Comparable<*>> {
+      |  abstract val value: A
+      |  data class Sub<B : Comparable<*>>(override val value: B) : Parent<B>()
+      |  companion object
+      |}
+      |val r = Parent.value<Comparable<*>>().set(Parent.Sub(1), "a") == Parent.Sub("a")
+      """.evals("r" to true)
+  }
+
+  @Test
+  fun `forwarded parameter with the same simple bound as the parent is safe`() {
+    """
+      |$`package`
+      |$imports
+      |@optics sealed class Parent<out A : Number> {
+      |  abstract val value: A
+      |  data class Sub<B : Number>(override val value: B) : Parent<B>()
+      |  companion object
+      |}
+      |val r = Parent.value<Number>().set(Parent.Sub(1), 2.5) == Parent.Sub(2.5)
+      """.evals("r" to true)
   }
 }

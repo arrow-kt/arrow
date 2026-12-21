@@ -1,13 +1,16 @@
+@file:OptIn(ExperimentalKotlinGradlePluginApi::class)
+
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import groovy.util.Node
 import groovy.util.NodeList
+import kotlinx.library.watchdog.WatchdogGradleExtension
+import kotlinx.library.watchdog.WatchdogSeverity
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.dsl.KotlinCommonCompilerOptions
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtension
-import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
 import java.time.Duration
 
@@ -15,7 +18,7 @@ repositories {
   mavenCentral()
   providers.gradleProperty("kotlin_repo_url").orNull?.also { maven(it) }
   google()
-  maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
+  // maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
 }
 
 group = property("projects.group").toString()
@@ -31,12 +34,14 @@ val Project.requiredJavaVersion
   get() = when {
     project.name.endsWith("-result4k") -> JavaVersion.VERSION_21
     project.name.endsWith("-jackson") -> JavaVersion.VERSION_17
+    project.name == "arrow-optics-ksp-plugin" -> JavaVersion.VERSION_17
     project.name.endsWith("-compose") -> JavaVersion.VERSION_11
     else -> JavaVersion.VERSION_1_8
   }
 
 val Project.requiredJavaLanguageVersionForTests
   get() = when {
+    project.name == "arrow-optics-ksp-plugin" -> JavaLanguageVersion.of(25)
     project.name.endsWith("-result4k") -> JavaLanguageVersion.of(21)
     project.name.endsWith("-jackson") -> JavaLanguageVersion.of(21)
     else -> JavaLanguageVersion.of(11)
@@ -46,6 +51,7 @@ val Project.requiredJvmTarget
   get() = when {
     project.name.endsWith("-result4k") -> JvmTarget.JVM_21
     project.name.endsWith("-jackson") -> JvmTarget.JVM_17
+    project.name == "arrow-optics-ksp-plugin" -> JvmTarget.JVM_17
     project.name.endsWith("-compose") -> JvmTarget.JVM_11
     else -> JvmTarget.JVM_1_8
   }
@@ -75,11 +81,31 @@ if (!isKotlinJvm) {
   plugins.apply("org.jetbrains.kotlin.multiplatform")
   if (multiplatformWithAndroid) plugins.apply("com.android.kotlin.multiplatform.library")
 }
-plugins.apply("com.diffplug.spotless")
+plugins.apply("arrow.spotless")
 plugins.apply("ru.vyarus.animalsniffer")
 plugins.apply("org.jetbrains.dokka")
 plugins.apply("org.jetbrains.kotlinx.kover")
-plugins.apply("com.vanniktech.maven.publish.base")
+plugins.apply("arrow.publish")
+
+if (needsAbiValidation) {
+  plugins.apply("org.jetbrains.kotlin.library.api-watchdog")
+
+  configure<WatchdogGradleExtension> {
+    statefulClassWithoutEquals = WatchdogSeverity.NONE
+    statefulClassWithoutHashCode = WatchdogSeverity.NONE
+    statefulClassWithoutToString = WatchdogSeverity.NONE
+    inlineFunctionWithLogic = WatchdogSeverity.NONE
+    undocumentedPublicApi = WatchdogSeverity.NONE
+    openApiWithoutSubclassOptIn = WatchdogSeverity.NONE
+    dataClassPublicApi = WatchdogSeverity.NONE
+    exhaustivePublicApi = WatchdogSeverity.NONE
+    functionTypeAliasPublicApi = WatchdogSeverity.NONE
+    pairOrTriplePublicApi = WatchdogSeverity.NONE
+    dslMarkerWithoutExplicitTargets = WatchdogSeverity.NONE
+    inconsistentParameterOrderInOverloads = WatchdogSeverity.NONE
+    javaInterop { enabled = false }
+  }
+}
 
 val javaToolchains  = project.extensions.getByType<JavaToolchainService>()
 tasks {
@@ -108,31 +134,6 @@ configure<JavaPluginExtension> {
   }
 }
 
-fun Provider<String>.ifAvailable(block: (String) -> Unit) =
-  orNull?.takeIf(String::isNotBlank)?.also(block)
-
-fun KotlinCommonCompilerOptions.commonCompilerOptions() {
-  apiVersion = KotlinVersion.KOTLIN_2_2
-  languageVersion = KotlinVersion.KOTLIN_2_2
-  freeCompilerArgs.addAll(
-    "-Xreport-all-warnings",
-    "-Xrender-internal-diagnostic-names",
-    "-Xreturn-value-checker=full",
-    "-Xexpect-actual-classes",
-    "-Xcontext-parameters",
-    "-Xallow-holdsin-contract",
-    "-Xcollection-literals",
-    "-Xwarning-level=ERROR_SUPPRESSION:disabled",
-    "-Xwarning-level=NOTHING_TO_INLINE:disabled",
-    "-Xwarning-level=DSL_MARKER_APPLIED_TO_WRONG_TARGET:disabled",
-    "-Xwarning-level=RETURN_VALUE_NOT_USED_COERCION:disabled",
-  )
-  // required to be part of the Kotlin User Projects repository
-  providers.gradleProperty("kotlin_language_version").ifAvailable { languageVersion = KotlinVersion.fromVersion(it) }
-  providers.gradleProperty("kotlin_api_version").ifAvailable { apiVersion = KotlinVersion.fromVersion(it) }
-  providers.gradleProperty("kotlin_additional_cli_options").ifAvailable { freeCompilerArgs.addAll(it.split(" ")) }
-}
-
 @OptIn(ExperimentalAbiValidation::class)
 fun KotlinProjectExtension.applyValidationIfNeeded() {
   if (needsAbiValidation) {
@@ -152,8 +153,10 @@ fun KotlinProjectExtension.applyValidationIfNeeded() {
 
 if (isKotlinMultiplatform) {
   configure<KotlinMultiplatformExtension> {
-    compilerOptions { commonCompilerOptions() }
+    compilerOptions { commonCompilerOptions(providers) }
     applyValidationIfNeeded()
+
+    returnValueCheckerMode = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Full
 
     jvm {
       compilerOptions {
@@ -198,7 +201,7 @@ if (isKotlinMultiplatform) {
     if (!noWasmWasi) {
       @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
       wasmWasi {
-        nodejs()
+        wasmtime()
       }
     }
 
@@ -208,7 +211,7 @@ if (isKotlinMultiplatform) {
       extensions.findByType<KotlinMultiplatformAndroidLibraryTarget>()!!.apply {
         namespace = projectNameWithDots
         compileSdk = 36
-        minSdk = 21
+        minSdk = if (needsAndroidCoreLibraryDesugaring) 24 else 21
         aarMetadata.minCompileSdk = 1
         compilerOptions {
           jvmTarget = requiredJvmTarget
@@ -226,9 +229,10 @@ if (isKotlinMultiplatform) {
     linuxX64()
     linuxArm64()
     watchosSimulatorArm64()
-    if (project.name != "arrow-cache4k") {
-      watchosArm32()
-    }
+    // deprecated in 2.5.0
+    // if (project.name != "arrow-cache4k") {
+    //   watchosArm32()
+    // }
     watchosArm64()
     tvosSimulatorArm64()
     tvosArm64()
@@ -238,10 +242,11 @@ if (isKotlinMultiplatform) {
       iosX64()
     }
     if (project.name != "arrow-cache4k" && project.name != "arrow-optics-compose") {
-      androidNativeX86()
-      androidNativeX64()
-      androidNativeArm32()
-      androidNativeArm64()
+      // deprecated in 2.5.0
+      // androidNativeX86()
+      // androidNativeX64()
+      // androidNativeArm32()
+      // androidNativeArm64()
       watchosDeviceArm64()
     }
     // deprecated in 2.3.20
@@ -305,25 +310,16 @@ if (isKotlinJvm) {
   configure<KotlinJvmExtension> {
     compilerOptions {
       jvmTarget = requiredJvmTarget
-      commonCompilerOptions()
+      commonCompilerOptions(providers)
     }
+
+    returnValueCheckerMode = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Full
   }
 
   configure<KotlinJvmProjectExtension> {
     applyValidationIfNeeded()
   }
 }
-
-configure<com.diffplug.gradle.spotless.SpotlessExtension> {
-  kotlin {
-    ktlint().editorConfigOverride(mapOf(
-      "ktlint_standard_filename" to "disabled",
-      "ktlint_standard_backing-property-naming" to "disabled",
-      "ktlint_standard_property-naming" to "disabled"
-    ))
-  }
-}
-
 
 configure<org.jetbrains.dokka.gradle.DokkaExtension> {
   extensions.findByType<KotlinProjectExtension>()?.sourceSets?.forEach { kotlinSourceSet ->
@@ -365,29 +361,9 @@ dependencies {
   when {
     !isKotlinMultiplatform || !multiplatformWithAndroid -> { }
     needsAndroidCoreLibraryDesugaring ->
-      signature("com.toasttab.android:gummy-bears-api-21:0.16.0:coreLib2@signature")
+      signature("com.toasttab.android:gummy-bears-api-24:0.16.0:coreLib2@signature")
     else ->
       signature("com.toasttab.android:gummy-bears-api-21:0.16.0@signature")
-  }
-}
-
-configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
-  configureBasedOnAppliedPlugins()
-  pomFromGradleProperties()
-  if (project.findProperty("onlyLocal")?.toString()?.toBooleanStrict() != true) {
-    publishToMavenCentral(automaticRelease = true)
-    signAllPublications()
-  }
-}
-
-if (project.findProperty("onlyLocal")?.toString()?.toBooleanStrict() == true) {
-  configure<PublishingExtension> {
-    repositories {
-      maven {
-        name = "localPluginRepository"
-        url = uri("${rootProject.projectDir.absolutePath}/build/local-plugin-repository")
-      }
-    }
   }
 }
 

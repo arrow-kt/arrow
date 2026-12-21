@@ -47,7 +47,7 @@ class NonEmptySetModuleTest {
           Arb.nonEmptySet(Arb.boolean()).bind() to jacksonTypeRef<NonEmptySet<Boolean>>()
         },
       ),
-    ) { (set, typeReference) ->
+    ) { [set, typeReference] ->
       val encoded: String = mapper.writeValueAsString(set)
       val decoded: NonEmptySet<Any> = mapper.readValue(encoded, typeReference)
 

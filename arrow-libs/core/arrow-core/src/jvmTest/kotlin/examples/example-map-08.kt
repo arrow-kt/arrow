@@ -5,7 +5,7 @@ import arrow.core.*
 import io.kotest.matchers.shouldBe
 
 fun test() {
-  mapOf("first" to "A:1", "second" to "B:2", "third" to "C:3").unzip { (_, e) ->
+  mapOf("first" to "A:1", "second" to "B:2", "third" to "C:3").unzip { [_, e] ->
     e.split(":").let {
       it.first() to it.last()
     }

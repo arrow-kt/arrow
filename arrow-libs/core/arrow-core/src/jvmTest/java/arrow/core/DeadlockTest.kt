@@ -29,7 +29,7 @@ class DeadlockTest {
     runBlocking {
       (0..10).map { i ->
         GlobalScope.launch {
-          if (i % 2 == 0) {
+          val _ = if (i % 2 == 0) {
             None
           } else {
             Some(null)

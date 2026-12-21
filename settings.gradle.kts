@@ -12,13 +12,14 @@ pluginManagement {
     mavenLocal()
     kotlinRepoUrl?.also { maven(it) }
     google()
-    maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
+    // maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
   }
 }
 
 plugins {
   id("com.gradle.develocity") version "4.6.1"
   id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+  kotlin("compiler.plugin.devkit") version "0.2.0"
 }
 
 val kotlinRepoUrl: String? = providers.gradleProperty("kotlin_repo_url").orNull

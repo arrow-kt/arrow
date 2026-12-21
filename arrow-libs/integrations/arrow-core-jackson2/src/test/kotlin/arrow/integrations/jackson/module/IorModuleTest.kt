@@ -60,7 +60,7 @@ class IorModuleTest {
       Arb.pair(Arb.string(10, Codepoint.az()), Arb.string(10, Codepoint.az())).filter {
         it.first != it.second
       },
-    ) { (leftFieldName, rightFieldName) ->
+    ) { [leftFieldName, rightFieldName] ->
       val mapper =
         ObjectMapper()
           .registerKotlinModule()
@@ -80,7 +80,7 @@ class IorModuleTest {
         it.first != it.second
       },
       arbTestClass,
-    ) { (leftFieldName, rightFieldName), testClass ->
+    ) { [leftFieldName, rightFieldName], testClass ->
       val mapper =
         ObjectMapper()
           .registerKotlinModule()

@@ -57,6 +57,29 @@ class TupleTest {
     }
   }
 
+  @Test fun tupleOf() = runTest {
+    checkAll(
+      Arb.int(),
+      Arb.int(),
+      Arb.int(),
+      Arb.int(),
+      Arb.int(),
+      Arb.int(),
+      Arb.int(),
+      Arb.int(),
+      Arb.int()
+    ) { a, b, c, d, e, f, g, h, i ->
+      tupleOf(a, b) shouldBe Pair(a, b)
+      tupleOf(a, b, c) shouldBe Triple(a, b, c)
+      tupleOf(a, b, c, d) shouldBe Tuple4(a, b, c, d)
+      tupleOf(a, b, c, d, e) shouldBe Tuple5(a, b, c, d, e)
+      tupleOf(a, b, c, d, e, f) shouldBe Tuple6(a, b, c, d, e, f)
+      tupleOf(a, b, c, d, e, f, g) shouldBe Tuple7(a, b, c, d, e, f, g)
+      tupleOf(a, b, c, d, e, f, g, h) shouldBe Tuple8(a, b, c, d, e, f, g, h)
+      tupleOf(a, b, c, d, e, f, g, h, i) shouldBe Tuple9(a, b, c, d, e, f, g, h, i)
+    }
+  }
+
   @Test fun compareToEquals() = runTest {
     checkAll(
       Arb.int(),

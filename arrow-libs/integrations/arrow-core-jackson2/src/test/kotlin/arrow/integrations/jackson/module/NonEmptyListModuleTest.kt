@@ -44,7 +44,7 @@ class NonEmptyListModuleTest {
         arbitrary { Arb.nonEmptyList(Arb.string()).bind() to jacksonTypeRef<Nel<String>>() },
         arbitrary { Arb.nonEmptyList(Arb.boolean()).bind() to jacksonTypeRef<Nel<Boolean>>() },
       ),
-    ) { (list, typeReference) ->
+    ) { [list, typeReference] ->
       val encoded: String = mapper.writeValueAsString(list)
       val decoded: Nel<Any> = mapper.readValue(encoded, typeReference)
 

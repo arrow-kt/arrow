@@ -6,7 +6,7 @@ plugins {
 
 dependencies {
   api(projects.arrowCore)
-  implementation(libs.jackson2.module.kotlin)
+  api(libs.jackson2.module.kotlin)
   testImplementation(kotlin("test"))
   testImplementation(libs.bundles.testing)
 }

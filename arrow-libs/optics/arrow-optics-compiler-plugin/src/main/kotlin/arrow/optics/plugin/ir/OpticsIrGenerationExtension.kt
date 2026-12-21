@@ -1,5 +1,3 @@
-@file:OptIn(UnsafeDuringIrConstructionAPI::class)
-
 package arrow.optics.plugin.ir
 
 import arrow.optics.plugin.DslKind
@@ -12,6 +10,7 @@ import org.jetbrains.kotlin.GeneratedDeclarationKey
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
+import org.jetbrains.kotlin.compiler.plugin.devkit.finderForBuiltinsCompat
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.IrElement
 import org.jetbrains.kotlin.ir.builders.IrBuilderWithScope
@@ -39,7 +38,6 @@ import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.symbols.IrClassifierSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol
-import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.IrSimpleType
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classOrNull
@@ -59,6 +57,8 @@ import org.jetbrains.kotlin.ir.util.properties
 import org.jetbrains.kotlin.ir.util.substitute
 import org.jetbrains.kotlin.ir.visitors.IrVisitorVoid
 import org.jetbrains.kotlin.ir.visitors.acceptChildrenVoid
+import org.jetbrains.kotlin.name.CallableId
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.Name
 
 class OpticsIrGenerationExtension : IrGenerationExtension {
@@ -77,26 +77,30 @@ class OpticsIrGenerationExtension : IrGenerationExtension {
  * Overloads are picked by their parameter types (review 3.1).
  */
 class OpticsIrSymbols(private val ctx: IrPluginContext) {
-  val finder get() = ctx.finderForBuiltins()
-
   private val function1 get() = ctx.irBuiltIns.functionN(1).symbol
   private val function2 get() = ctx.irBuiltIns.functionN(2).symbol
 
+  fun IrPluginContext.findFunctions(callableId: CallableId): Collection<IrSimpleFunctionSymbol> =
+    finderForBuiltinsCompat().findFunctions(callableId)
+
+  fun IrPluginContext.findClass(classId: ClassId): IrClassSymbol? =
+    finderForBuiltinsCompat().findClass(classId)
+
   /** `PLens.Companion.invoke(get: (S) -> A, set: (S, B) -> T)`. */
   val lensInvoke: IrSimpleFunctionSymbol by lazy {
-    finder.findFunctions(OpticsNames.LENS_INVOKE).singleOrNull { it.regularParameterClassifiers() == listOf(function1, function2) }
+    ctx.findFunctions(OpticsNames.LENS_INVOKE).singleOrNull { it.regularParameterClassifiers() == listOf(function1, function2) }
       ?: missing(OpticsNames.LENS_INVOKE.toString())
   }
 
   /** `PIso.Companion.invoke(get: (S) -> A, reverseGet: (B) -> T)`. */
   val isoInvoke: IrSimpleFunctionSymbol by lazy {
-    finder.findFunctions(OpticsNames.ISO_INVOKE).singleOrNull { it.regularParameterClassifiers() == listOf(function1, function1) }
+    ctx.findFunctions(OpticsNames.ISO_INVOKE).singleOrNull { it.regularParameterClassifiers() == listOf(function1, function1) }
       ?: missing(OpticsNames.ISO_INVOKE.toString())
   }
 
   /** `PPrism.Companion.instanceOf<A, reified B : A>()`. */
   val prismInstanceOf: IrSimpleFunctionSymbol by lazy {
-    finder.findFunctions(OpticsNames.PRISM_INSTANCE_OF).singleOrNull {
+    ctx.findFunctions(OpticsNames.PRISM_INSTANCE_OF).singleOrNull {
       it.regularParameterClassifiers().isEmpty() && it.owner.typeParameters.size == 2 && it.owner.typeParameters[1].isReified
     } ?: missing(OpticsNames.PRISM_INSTANCE_OF.toString())
   }
@@ -110,7 +114,7 @@ class OpticsIrSymbols(private val ctx: IrPluginContext) {
     DslKind.entries.associate { kind ->
       val cls = findClass(OpticsNames.polyClassFor(kind))
       // `operator fun <C, D> plus(other: PSame<in A, out B, out C, in D>): PSame<S, T, C, D>`
-      val plus = finder.findFunctions(OpticsNames.plusFor(kind)).singleOrNull { it.regularParameterClassifiers() == listOf(cls) }
+      val plus = ctx.findFunctions(OpticsNames.plusFor(kind)).singleOrNull { it.regularParameterClassifiers() == listOf(cls) }
         ?: missing(OpticsNames.plusFor(kind).toString())
       cls to plus
     }
@@ -121,13 +125,13 @@ class OpticsIrSymbols(private val ctx: IrPluginContext) {
 
   /** `fun <A> A.copy(f: Copy<A>.() -> Unit): A`. */
   val arrowOpticsCopy: IrSimpleFunctionSymbol by lazy {
-    finder.findFunctions(OpticsNames.ARROW_OPTICS_COPY).singleOrNull { fn ->
+    ctx.findFunctions(OpticsNames.ARROW_OPTICS_COPY).singleOrNull { fn ->
       val receiver = fn.owner.parameters.singleOrNull { it.kind == IrParameterKind.ExtensionReceiver }
       receiver?.type?.classifierOrNull is IrTypeParameterSymbol && fn.regularParameterClassifiers() == listOf(function1)
     } ?: missing(OpticsNames.ARROW_OPTICS_COPY.toString())
   }
 
-  private fun findClass(classId: org.jetbrains.kotlin.name.ClassId): IrClassSymbol = finder.findClass(classId) ?: missing(classId.asString())
+  private fun findClass(classId: ClassId): IrClassSymbol = ctx.findClass(classId) ?: missing(classId.asString())
 
   private fun IrSimpleFunctionSymbol.regularParameterClassifiers(): List<IrClassifierSymbol?> = owner.parameters.filter { it.kind == IrParameterKind.Regular }.map { it.type.classifierOrNull }
 
@@ -197,14 +201,14 @@ private class OpticsBodyGenerator(
     val receiver = copyFn.parameters.first { it.kind == IrParameterKind.DispatchReceiver }
     val blockParam = copyFn.parameters.first { it.kind == IrParameterKind.Regular }
     val sourceType = receiver.type
-    val source = sourceType.classOrNull?.owner ?: return
-    val companion = source.companionObject() ?: return
+    val source = sourceType.classOrNull?.owner ?: error("Arrow Optics plugin: the receiver of the generated copy is not a class")
+    val companion = source.companionObject() ?: error("Arrow Optics plugin: no companion object in ${source.name} for the generated copy")
     val copyType = symbols.copyClass.typeWith(sourceType)
     val unit = ctx.irBuiltIns.unitType
     val function3Invoke = ctx.irBuiltIns.functionN(3).functions.first { it.name.asString() == "invoke" }.symbol
 
     copyFn.body = DeclarationIrBuilder(ctx, copyFn.symbol).irBlockBody {
-      val lambda = ctx.buildLambda(copyFn, listOf(copyType), unit) { (copyReceiver) ->
+      val lambda = ctx.buildLambda(copyFn, listOf(copyType), unit) { [copyReceiver] ->
         val invoke = irCall(function3Invoke, unit)
         invoke.setDispatch(irGet(blockParam))
         invoke.setRegular(0, irGet(copyReceiver))
@@ -247,12 +251,12 @@ private class OpticsBodyGenerator(
   private fun buildDslBody(opticFn: IrSimpleFunction, focusName: Name) {
     val receiver = opticFn.parameters.first { it.kind == IrParameterKind.ExtensionReceiver }
     val receiverType = receiver.type as IrSimpleType
-    val outerClass = receiverType.classOrNull ?: return
-    val plus = symbols.polyPlus[outerClass] ?: return
-    val sourceType = receiverType.arguments[2].typeOrNull ?: return
-    val source = sourceType.classOrNull?.owner ?: return
-    val focusType = (opticFn.returnType as IrSimpleType).arguments[2].typeOrNull ?: return
-    val companion = source.companionObject() ?: return
+    val outerClass = receiverType.classOrNull ?: dslError(focusName, "its receiver is not an optic")
+    val plus = symbols.polyPlus[outerClass] ?: dslError(focusName, "there is no composition for ${outerClass.owner.name}")
+    val sourceType = receiverType.arguments[2].typeOrNull ?: dslError(focusName, "its source type is star-projected")
+    val source = sourceType.classOrNull?.owner ?: dslError(focusName, "its source is not a class")
+    val focusType = (opticFn.returnType as IrSimpleType).arguments[2].typeOrNull ?: dslError(focusName, "its focus type is star-projected")
+    val companion = source.companionObject() ?: dslError(focusName, "${source.name} has no companion object")
 
     // The base optic is a companion *property* for a monomorphic source and a companion *function*
     // (taking the source's type arguments) for a generic one. Detect which by looking it up, rather
@@ -271,7 +275,7 @@ private class OpticsBodyGenerator(
       val baseFn = companion.functions.firstOrNull { it.name == focusName && isGeneratedOptic(it.origin) }
         ?: error("Arrow Optics plugin: no generated base optic '$focusName' in ${companion.name}")
       baseSymbol = baseFn.symbol
-      baseReturn = (baseFn.returnType.classOrNull ?: return).typeWith(sourceType, sourceType, focusType, focusType)
+      baseReturn = (baseFn.returnType.classOrNull ?: dslError(focusName, "the base optic does not return an optic")).typeWith(sourceType, sourceType, focusType, focusType)
       baseTypeArgs = opticFn.typeParameters.dropLast(1).map { it.defaultType }
     }
 
@@ -284,6 +288,8 @@ private class OpticsBodyGenerator(
       +irReturn(composed)
     }
   }
+
+  private fun dslError(focusName: Name, reason: String): Nothing = error("Arrow Optics plugin: cannot build the DSL extension '$focusName': $reason")
 
   private fun isGeneratedOptic(origin: IrDeclarationOrigin): Boolean = keyOf(origin) in OpticsCompanionGenerator.opticKeys
 
@@ -305,10 +311,10 @@ private class OpticsBodyGenerator(
     fieldName: Name,
     ctorTypeArgs: List<IrType>,
   ): IrExpression {
-    val getLambda = ctx.buildLambda(opticFn, listOf(sourceType), focusType) { (s) ->
+    val getLambda = ctx.buildLambda(opticFn, listOf(sourceType), focusType) { [s] ->
       +irReturn(readComponent(source, fieldName, focusType, irGet(s)))
     }
-    val setLambda = ctx.buildLambda(opticFn, listOf(sourceType, focusType), sourceType) { (s, v) ->
+    val setLambda = ctx.buildLambda(opticFn, listOf(sourceType, focusType), sourceType) { [s, v] ->
       val body = if (source.modality == Modality.SEALED) {
         sealedSet(source, sourceType, fieldName, s, v)
       } else {
@@ -384,10 +390,10 @@ private class OpticsBodyGenerator(
     fieldName: Name,
     ctorTypeArgs: List<IrType>,
   ): IrExpression {
-    val getLambda = ctx.buildLambda(opticFn, listOf(sourceType), focusType) { (s) ->
+    val getLambda = ctx.buildLambda(opticFn, listOf(sourceType), focusType) { [s] ->
       +irReturn(readComponent(source, fieldName, focusType, irGet(s)))
     }
-    val reverseGetLambda = ctx.buildLambda(opticFn, listOf(focusType), sourceType) { (v) ->
+    val reverseGetLambda = ctx.buildLambda(opticFn, listOf(focusType), sourceType) { [v] ->
       +irReturn(reconstruct(source, ctorTypeArgs, sourceType, { irGet(v) }, fieldName) { irGet(v) })
     }
     val call = irCall(symbols.isoInvoke, opticFn.returnType, listOf(sourceType, sourceType, focusType, focusType))
@@ -404,7 +410,8 @@ private class OpticsBodyGenerator(
     focusType: IrType,
     instance: IrExpression,
   ): IrExpression {
-    val getter = source.properties.firstOrNull { it.name == fieldName }?.getter
+    // skip member extension properties with the same name (`val Int.id`), they are not components
+    val getter = source.properties.firstOrNull { it.name == fieldName && it.getter?.parameters?.none { p -> p.kind == IrParameterKind.ExtensionReceiver } != false }?.getter
       ?: error("Arrow Optics plugin: no property '$fieldName' with a getter in ${source.name}")
     val call = irCall(getter.symbol, focusType)
     call.setDispatch(instance)

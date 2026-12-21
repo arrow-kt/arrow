@@ -4,7 +4,7 @@
 package arrow.fx.coroutines
 
 import arrow.core.mergeSuppressed
-import arrow.core.nonFatalOrThrow
+import arrow.core.throwIfFatal
 import arrow.core.throwIfNotNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -13,6 +13,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
+import kotlinx.library.watchdog.ExemptionReason
+import kotlinx.library.watchdog.IntentionallyRequiredParameterAfterOptional
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.ExperimentalExtendedContracts
 import kotlin.contracts.InvocationKind
@@ -20,6 +22,7 @@ import kotlin.contracts.contract
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
 
 public sealed class Race3<out A, out B, out C> {
   public data class First<A>(val winner: A) : Race3<A, Nothing, Nothing>()
@@ -79,6 +82,7 @@ public suspend inline fun <A, B, C> raceN(
  * @see raceN for a function that ensures operations run in parallel on the [Dispatchers.Default].
  */
 @Suppress("LEAKED_IN_PLACE_LAMBDA")
+@IntentionallyRequiredParameterAfterOptional(reason = ExemptionReason.FOR_BACKWARDS_COMPATIBILITY)
 public suspend inline fun <A, B, C> raceN(
   ctx: CoroutineContext = EmptyCoroutineContext,
   crossinline fa: suspend CoroutineScope.() -> A,
@@ -114,13 +118,13 @@ internal suspend fun cancelAndCompose(first: Deferred<*>, second: Deferred<*>) {
     first.cancelAndJoin()
     null
   } catch (e: Throwable) {
-    e.nonFatalOrThrow()
+    e.also { if (e !is CancellationException) e.throwIfFatal() }
   }
   val e2 = try {
     second.cancelAndJoin()
     null
   } catch (e: Throwable) {
-    e.nonFatalOrThrow()
+    e.also { if (e !is CancellationException) e.throwIfFatal() }
   }
   (e1 mergeSuppressed e2).throwIfNotNull()
 }

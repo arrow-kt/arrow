@@ -1,30 +1,32 @@
 [versions]
 animalSniffer = "2.0.1"
 coroutines = "1.11.0"
-classgraph = "4.8.200"
-dokka = "2.3.0"
+classgraph = "6.0.3"
+dokka = "2.3.1"
 kotest = "6.2.7"
 kover = "0.9.11"
-kotlin = "2.4.21"
-kotlinCompileTesting = "0.14.0"
+kotlin = "2.5.0"
+kotlinCompileTesting = "0.16.0"
 knit = "0.5.1"
-kspVersion = "2.3.14"
+kspVersion = "2.3.15"
 kotlinxSerialization = "1.13.0"
-ktor = "3.6.1"
+ktor = "3.6.2"
 mockWebServer = "5.5.1"
 retrofit = "3.0.0"
 moshi = "1.15.2"
-spotlessVersion = "8.11.0"
-composePlugin = "1.12.2"
-agp = "9.5.1"
+spotlessVersion = "8.12.0"
+composePlugin = "1.13.0"
+agp = "9.5.3"
 cache4k = "0.14.0"
 publish = "0.37.0"
 jackson2 = "2.23.0"
 jackson = "3.3.0"
 jacksonAnnotations = "2.23"
 shadow = "9.6.1"
-kotlinWrappers = "2026.11.2"
-result4k="3.2.0.0"
+kotlinWrappers = "2026.12.0"
+result4k="4.0.0.0"
+watchdog = "0.3.1"
+devkit = "0.2.0"
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -60,6 +62,7 @@ ktor-server-contentNegotiation = { module = "io.ktor:ktor-server-content-negotia
 ktor-server-resources = { group = "io.ktor", name = "ktor-server-resources", version.ref = "ktor" }
 ktor-serialization-kotlinxJson = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 result4k = { module = "dev.forkhandles:result4k", version.ref = "result4k" }
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composePlugin" }
 # required for the convention plugin
 gradlePlugin-kotlin-base = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 gradlePlugin-kotlin-multiplatform = { module = "org.jetbrains.kotlin.multiplatform:org.jetbrains.kotlin.multiplatform.gradle.plugin", version.ref = "kotlin" }
@@ -69,6 +72,8 @@ gradlePlugin-animalSniffer = { module = "ru.vyarus.animalsniffer:ru.vyarus.anima
 gradlePlugin-kover = { module = "org.jetbrains.kotlinx:kover-gradle-plugin", version.ref = "kover" }
 gradlePlugin-dokka = { module = "org.jetbrains.dokka:dokka-gradle-plugin", version.ref = "dokka" }
 gradlePlugin-publish = { module = "com.vanniktech.maven.publish.base:com.vanniktech.maven.publish.base.gradle.plugin", version.ref = "publish" }
+gradlePlugin-kotlin-watchdog = { module = "org.jetbrains.kotlin.library.api-watchdog:org.jetbrains.kotlin.library.api-watchdog.gradle.plugin", version.ref = "watchdog" }
+gradlePlugin-devkit-versionResolution = { module = "org.jetbrains.kotlin.compiler.plugin.devkit:version-resolution", version.ref = "devkit" }
 
 [bundles]
 testing = ["coroutines-test", "kotest-assertionsCore", "kotest-property"]
@@ -88,3 +93,4 @@ compose-jetbrains = { id = "org.jetbrains.compose", version.ref = "composePlugin
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 android-kmp = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
+kotlin-watchdog-aggregation = { id = "org.jetbrains.kotlin.library.api-watchdog-report-aggregation", version.ref = "watchdog" }

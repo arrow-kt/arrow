@@ -1,41 +1,73 @@
 plugins {
-  id(libs.plugins.kotlin.jvm.get().pluginId)
-  id("arrow.kotlin")
+  id(libs.plugins.kotlin.multiplatform.get().pluginId)
+  pluginDevKit("compiler-plugin")
+  id("arrow.spotless")
+  id("arrow.publish")
+}
+
+group = property("projects.group").toString()
+
+pluginDevKit {
+  // testDataLibraries { /* `register`ing conditional libraries */ }
+  componentRegistrar = "arrow.optics.plugin.fir.OpticsPluginComponentRegistrar"
+  commandLineProcessor = "arrow.optics.plugin.fir.OpticsCommandLineProcessor"
+  generateTestsEnabled = false
+
+  pluginId = "arrow.optics.plugin"
+
+  cliVersions(min = "2.3.0", max = "2.5.20", org.jetbrains.kotlin.compiler.plugin.devkit.BetaAndRc.NONE)
+  ideaVersions(min = "261", 271, includeRc = true, includeEap = true)
+
+  versionHierarchy {
+    splitDev(2, 3, 20)
+  }
 }
 
 kotlin {
-  explicitApi = null
-  compilerOptions {
-    // optIn.add("org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi")
-    // optIn.add("org.jetbrains.kotlin.fir.extensions.ExperimentalTopLevelDeclarationsGenerationApi")
-    // optIn.add("org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI")
-    freeCompilerArgs.add("-Xcontext-parameters")
+  sourceSets {
+    commonMain {
+      kotlin.setSrcDirs(listOf("src/main/kotlin"))
+    }
+    commonTest {
+      kotlin.setSrcDirs(listOf("src/test/kotlin"))
+
+      dependencies {
+        implementation(kotlin("test"))
+        implementation(libs.kotest.assertionsCore)
+        implementation(libs.classgraph)
+        implementation(kotlin("serialization-compiler-plugin-embeddable"))
+        implementation(libs.kotlinCompileTesting.get().toString()) {
+          exclude(
+            group = libs.classgraph.get().module.group,
+            module = libs.classgraph.get().module.name
+          )
+          exclude(
+            group = "org.jetbrains.kotlin",
+            module = "kotlin-stdlib"
+          )
+        }
+        runtimeOnly(projects.arrowAnnotations)
+        runtimeOnly(projects.arrowOptics)
+        runtimeOnly(projects.arrowCore)
+      }
+    }
   }
+
+  compilerOptions { commonCompilerOptions(providers) }
+
+  returnValueCheckerMode = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Full
 }
 
-dependencies {
-  compileOnly(kotlin("compiler"))
-
-  testImplementation(kotlin("test"))
-  testImplementation(libs.kotest.assertionsCore)
-  testImplementation(libs.classgraph)
-  testImplementation(kotlin("serialization-compiler-plugin-embeddable"))
-  testImplementation(libs.kotlinCompileTesting) {
-    exclude(
-      group = libs.classgraph.get().module.group,
-      module = libs.classgraph.get().module.name
-    )
-    exclude(
-      group = "org.jetbrains.kotlin",
-      module = "kotlin-stdlib"
-    )
-  }
-  testRuntimeOnly(projects.arrowAnnotations)
-  testRuntimeOnly(projects.arrowCore)
-  testRuntimeOnly(projects.arrowOptics)
-}
-
+val javaToolchains  = project.extensions.getByType<JavaToolchainService>()
 tasks.withType<Test>().configureEach {
-  maxParallelForks = 1
   useJUnitPlatform()
+  javaLauncher.set(javaToolchains.launcherFor {
+    languageVersion.set(JavaLanguageVersion.of(25))
+  })
+  testLogging {
+    setExceptionFormat("full")
+    setEvents(listOf("passed", "skipped", "failed", "standardOut", "standardError"))
+  }
+  systemProperty("arrowVersion", project(":arrow-optics").version.toString())
 }
+

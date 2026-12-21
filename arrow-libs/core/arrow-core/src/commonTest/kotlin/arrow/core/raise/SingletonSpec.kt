@@ -36,7 +36,7 @@ class SingletonSpec {
   fun exceptionProperlyEscapesSingleton() = runTest {
     catch(
       {
-        singleton(
+        val _ = singleton(
           { 0 },
           { throw ArithmeticException() },
         )

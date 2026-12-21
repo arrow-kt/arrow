@@ -38,3 +38,16 @@ tasks.withType<Test>().configureEach {
   maxParallelForks = 1
   useJUnitPlatform()
 }
+
+// REQUIRED TO RUN TESTS CORRECTLY
+// The tests run the Kotlin compiler in-process. Kover's coverage agent instruments
+// compiler classes such as KtNodeTypes and injects a synthetic `boolean[]` field.
+// The compiler's PsiTokenUtilsKt reflects over every field of KtNodeTypes and casts
+// each one to IElementType, so the injected field makes it fail with a ClassCastException.
+kover {
+  currentProject {
+    instrumentation {
+      disabledForTestTasks.add("test")
+    }
+  }
+}

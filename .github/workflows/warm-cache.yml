@@ -1,0 +1,19 @@
+name: "warm-cache"
+
+# Runs the same jobs as pull requests on 'main', so that each job writes its
+# Gradle User Home (dependencies + build cache) to the GitHub Actions cache.
+# Pull request runs can read caches written on the default branch, but not
+# write their own, so without this every PR build starts from scratch.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: warm-cache
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml

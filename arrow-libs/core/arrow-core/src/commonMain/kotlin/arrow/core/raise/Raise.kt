@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalTypeInference::class, ExperimentalContracts::class)
+@file:OptIn(ExperimentalContracts::class)
 @file:JvmMultifileClass
 @file:JvmName("RaiseKt")
 @file:Suppress("API_NOT_AVAILABLE")
@@ -12,13 +12,14 @@ import arrow.core.getOrElse
 import arrow.core.identity
 import arrow.core.nonFatalOrThrow
 import arrow.core.recover
+import kotlinx.library.watchdog.ExemptionReason
+import kotlinx.library.watchdog.IntentionallyBooleanParameter
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.ExperimentalExtendedContracts
 import kotlin.contracts.InvocationKind.AT_MOST_ONCE
 import kotlin.contracts.InvocationKind.EXACTLY_ONCE
 import kotlin.contracts.contract
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.experimental.ExperimentalTypeInference
 import kotlin.jvm.JvmMultifileClass
 import kotlin.jvm.JvmName
 
@@ -210,6 +211,15 @@ public interface Raise<in Error> {
   public fun raise(r: Error): Nothing
 
   /**
+   * Indicates whether this [Raise] context is traced.
+   * This is used in `withError` to propagate tracing information.
+   * You should override this property if your [Raise] implementation is based on another.
+   */
+  @ExperimentalTraceApi
+  public val isTraced: Boolean
+    get() = false
+
+  /**
    * Invoke an [EagerEffect] inside `this` [Raise] context.
    * Any _logical failure_ is raised in `this` [Raise] context,
    * and thus short-circuits the computation.
@@ -289,7 +299,7 @@ public interface Raise<in Error> {
    * value in this [Map].
    */
   public fun <K, A> Map<K, Either<Error, A>>.bindAll(): Map<K, A> =
-    mapValues { (_, a) -> a.bind() }
+    mapValues { [_, a] -> a.bind() }
 
   @RaiseDSL
   public fun <A> Iterable<Either<Error, A>>.bindAll(): List<A> =
@@ -620,6 +630,7 @@ public inline fun <reified T : Throwable, A, B> catch(block: () -> A, transform:
  *
  */
 @OptIn(ExperimentalExtendedContracts::class)
+@IntentionallyBooleanParameter(reason = ExemptionReason.API_DESIGN)
 @RaiseDSL
 public inline fun <Error> Raise<Error>.ensure(condition: Boolean, raise: () -> Error) {
   contract {
@@ -699,6 +710,7 @@ public inline fun <Error, B : Any> Raise<Error>.ensureNotNull(value: B?, raise: 
  * <!--- KNIT example-raise-dsl-11.kt -->
  * <!--- TEST lines.isEmpty() -->
  */
+@OptIn(ExperimentalTraceApi::class)
 @RaiseDSL
 public inline fun <Error, OtherError, A> Raise<Error>.withError(
   transform: (OtherError) -> Error,
@@ -708,7 +720,7 @@ public inline fun <Error, OtherError, A> Raise<Error>.withError(
     callsInPlace(block, EXACTLY_ONCE)
     callsInPlace(transform, AT_MOST_ONCE)
   }
-  recover({ return block() }) { raise(transform(it)) }
+  return withErrorTraced({ _, e -> transform(e) }, this.isTraced, block)
 }
 
 /**

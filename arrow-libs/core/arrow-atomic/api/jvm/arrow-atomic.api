@@ -1,11 +1,14 @@
 public final class arrow/atomic/AtomicBoolean {
 	public fun <init> (Z)V
 	public final fun compareAndSet (ZZ)Z
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun get ()Z
 	public final fun getAndSet (Z)Z
 	public final fun getValue ()Z
+	public fun hashCode ()I
 	public final fun set (Z)V
 	public final fun setValue (Z)V
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class arrow/atomic/AtomicBooleanKt {
