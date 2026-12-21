@@ -25,6 +25,27 @@ class SagaSpec {
     assertEquals(value, saga.transact())
   }
 
+  @Test
+  fun sagaDoesNotRunCompensationWhenItSucceedsWithNull(): TestResult = runTest {
+    val saga = saga<Int?> {
+      val _ = saga({ Random.nextInt() }) { fail("Doesn't run") }
+      null
+    }
+    assertEquals(null, saga.transact())
+  }
+
+  @Test
+  fun sagaRunsCompensationOfActionThatReturnedNull(): TestResult = runTest {
+    val compensation = CompletableDeferred<Int?>()
+    val saga = saga {
+      val _ = saga<Int?>({ null }) { compensation.complete(it) }
+      throw SagaFailed("Exception in builder")
+    }
+    assertFailsWith<SagaFailed> { saga.transact() }
+    assertTrue(compensation.isCompleted)
+    assertEquals(null, compensation.await())
+  }
+
   data class SagaFailed(val tag: String) : RuntimeException()
 
   @Test
