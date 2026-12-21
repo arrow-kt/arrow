@@ -649,7 +649,7 @@ object FirOpticsExtractor {
     is ConeFlexibleType -> lowerBound.occursOnlyWith(param, polarity, session) && upperBound.occursOnlyWith(param, polarity, session)
     is ConeClassLikeType -> {
       val expanded = fullyExpandedType(session)
-      val declared = expanded.lookupTag.toClassSymbol(session)?.typeParameterSymbols
+      val declared = expanded.toClassSymbol(session)?.typeParameterSymbols
       expanded.typeArguments.withIndex().all { [i, argument] ->
         val type = argument.type ?: return@all true // star projection
         val variance = when (argument.kind) {
