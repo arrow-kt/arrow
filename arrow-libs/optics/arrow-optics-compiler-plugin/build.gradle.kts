@@ -17,9 +17,11 @@ pluginDevKit {
 
   cliVersions(min = "2.3.0", max = "2.5.20", org.jetbrains.kotlin.compiler.plugin.devkit.BetaAndRc.NONE)
   ideaVersions(min = "261", 271, includeRc = true, includeEap = true)
+  testAgainst("2.5.20-dev-8123")
 
   versionHierarchy {
     splitDev(2, 3, 20)
+    splitDev(2, 5, 20)
   }
 }
 
