@@ -20,6 +20,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
 import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.microseconds
@@ -292,6 +295,58 @@ class STMTest {
     ) { _, _ -> }
     // the above only finishes if the consumer reads at least 100 values, this here is just to make sure there are no leftovers
     atomically { tq.flush() } shouldBe emptyList()
+  }
+
+  @Test fun readAfterWritingNullReturnsNull() = runTest {
+    val tv = TVar.new<String?>("a")
+    atomically {
+      tv.write(null)
+      tv.read()
+    } shouldBe null
+    tv.unsafeRead() shouldBe null
+  }
+
+  @Test fun nestedReadSeesNullWrittenByParent() = runTest {
+    val tv = TVar.new<String?>("a")
+    atomically {
+      tv.write(null)
+      stm { tv.read() } orElse { "other" }
+    } shouldBe null
+    tv.unsafeRead() shouldBe null
+  }
+
+  @Test fun catchSeesNullWrittenByParent() = runTest {
+    val tv = TVar.new<String?>("a")
+    atomically {
+      tv.write(null)
+      catch({ tv.read() }) { "error" }
+    } shouldBe null
+    tv.unsafeRead() shouldBe null
+  }
+
+  @Test fun parentSeesNullWrittenByNestedTransaction() = runTest {
+    val tv = TVar.new<String?>("a")
+    atomically {
+      stm { tv.write(null) } orElse { }
+      tv.read()
+    } shouldBe null
+    tv.unsafeRead() shouldBe null
+  }
+
+  @Test fun repeatedReadOfNullIsConsistentWithConcurrentCommit() = runTest {
+    val tv = TVar.new<String?>(null)
+    var interfered = false
+    val (first, second) = atomically {
+      val first = tv.read()
+      if (!interfered) {
+        interfered = true
+        // Commit another transaction between the two reads; it does not suspend.
+        suspend { atomically { tv.write("x") } }
+          .startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
+      }
+      first to tv.read()
+    }
+    second shouldBe first
   }
 }
 

@@ -38,8 +38,14 @@ internal class STMFrame(private val parent: STMFrame? = null) : STM {
   /**
    * Helper to search the entire hierarchy for stored previous reads
    */
-  private fun readVar(v: TVar<Any?>): Any =
-    accessMap[v]?.getValue() ?: parent?.readVar(v) ?: Entry.NotPresent
+  private fun readVar(v: TVar<Any?>): Any? {
+    val entry = accessMap[v]
+    return when {
+      entry != null -> entry.getValue()
+      parent != null -> parent.readVar(v)
+      else -> Entry.NotPresent
+    }
+  }
 
   override fun retry(): Nothing = throw RetryException()
 
