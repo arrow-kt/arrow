@@ -318,11 +318,11 @@ private fun <X, Y, Z> alignRec(
   left: (X) -> Z,
   right: (Y) -> Z,
   both: (X, Y) -> Z
-): Sequence<Z> {
-  val lsIterator = ls.iterator()
-  val rsIterator = rs.iterator()
+): Sequence<Z> =
+  sequence {
+    val lsIterator = ls.iterator()
+    val rsIterator = rs.iterator()
 
-  return sequence {
     while (lsIterator.hasNext() && rsIterator.hasNext()) {
       yield(
         both(
@@ -334,7 +334,6 @@ private fun <X, Y, Z> alignRec(
     while (lsIterator.hasNext()) yield(left(lsIterator.next()))
     while (rsIterator.hasNext()) yield(right(rsIterator.next()))
   }
-}
 
 @OverloadResolutionByLambdaReturnType
 public fun <A, B> Sequence<A>.crosswalk(f: (A) -> Iterable<B>): List<List<B>> =

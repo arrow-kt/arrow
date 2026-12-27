@@ -249,6 +249,20 @@ class SequenceKTest {
     a.align(a).shouldBeEmpty()
   }
 
+  @Test fun alignIteratedTwice() = runTest {
+    val aligned = sequenceOf("A", "B").align(sequenceOf(1))
+
+    aligned.count() shouldBe 2
+    aligned.toList() shouldBe listOf(Ior.Both("A", 1), Ior.Left("B"))
+  }
+
+  @Test fun alignTransformIteratedTwice() = runTest {
+    val aligned = sequenceOf("A", "B").align(sequenceOf(1)) { it.isBoth() }
+
+    aligned.toList() shouldBe listOf(true, false)
+    aligned.toList() shouldBe listOf(true, false)
+  }
+
   @Test fun alignInfinite() = runTest {
     val seq1 = generateSequence("A") { it }
     val seq2 = generateSequence(0) { it + 1 }
@@ -396,6 +410,27 @@ class SequenceKTest {
 
       a.asSequence().padZip(b.asSequence()).toList() shouldBe expected
     }
+  }
+
+  @Test fun padZipIteratedTwice() = runTest {
+    val zipped = sequenceOf(1, 2).padZip(sequenceOf("a"))
+
+    zipped.toList() shouldBe listOf(1 to "a", 2 to null)
+    zipped.toList() shouldBe listOf(1 to "a", 2 to null)
+  }
+
+  @Test fun padZipIteratedAfterFirst() = runTest {
+    val zipped = sequenceOf(1, 2).padZip(sequenceOf("a"))
+
+    zipped.first() shouldBe (1 to "a")
+    zipped.toList() shouldBe listOf(1 to "a", 2 to null)
+  }
+
+  @Test fun padZipTransformIteratedTwice() = runTest {
+    val zipped = sequenceOf(1, 2).padZip(sequenceOf(3)) { l, r -> (l ?: 0) + (r ?: 0) }
+
+    zipped.toList() shouldBe listOf(4, 2)
+    zipped.toList() shouldBe listOf(4, 2)
   }
 
   @Test fun many() = runTest {
