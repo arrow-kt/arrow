@@ -475,15 +475,13 @@ public fun <A> Resource<A>.asFlow(): Flow<A> =
  * This API is useful for building inter-op APIs between [Resource] and non-suspending code, such as Java libraries.
  */
 @DelicateCoroutinesApi
-public suspend fun <A> Resource<A>.allocate(): Pair<A, suspend (ExitCase) -> Unit> {
-  val scope = ResourceScopeImpl()
-  val value = try {
-    with(scope) { bind() }
+public suspend fun <A> Resource<A>.allocate(): Pair<A, suspend (ExitCase) -> Unit> = with(ResourceScopeImpl()) {
+  try {
+    bind() to this::cancelAll
   } catch (e: Throwable) {
-    scope.cancelAll(ExitCase(e))
+    cancelAll(ExitCase(e))
     throw e
   }
-  return value to scope::cancelAll
 }
 
 @OptIn(AutoCloseImplementation::class)
