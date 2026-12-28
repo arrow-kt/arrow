@@ -52,6 +52,25 @@ import kotlin.time.Duration.Companion.seconds
 
 class ResourceTest {
 
+  @OptIn(DelicateCoroutinesApi::class)
+  @Test
+  fun allocateReleasesInstalledResourcesWhenAcquisitionFails() = runTest {
+    var released = false
+    var exitCase: ExitCase? = null
+    val failure = RuntimeException("boom")
+    shouldThrow<RuntimeException> {
+      resource {
+        install({ "first" }) { _, exit ->
+          released = true
+          exitCase = exit
+        }
+        throw failure
+      }.allocate()
+    } shouldBe failure
+    released shouldBe true
+    exitCase shouldBe ExitCase.Failure(failure)
+  }
+
   @Test
   fun acquireSuccessIdentity() = runTest {
     checkAll(10, Arb.int()) { n ->

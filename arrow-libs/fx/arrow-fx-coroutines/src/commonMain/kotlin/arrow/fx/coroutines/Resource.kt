@@ -8,6 +8,7 @@ import arrow.atomic.Atomic
 import arrow.atomic.update
 import arrow.core.mergeSuppressed
 import arrow.core.prependTo
+import arrow.fx.coroutines.ExitCase.Companion.ExitCase
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -475,7 +476,12 @@ public fun <A> Resource<A>.asFlow(): Flow<A> =
  */
 @DelicateCoroutinesApi
 public suspend fun <A> Resource<A>.allocate(): Pair<A, suspend (ExitCase) -> Unit> = with(ResourceScopeImpl()) {
-  bind() to this::cancelAll
+  try {
+    bind() to this::cancelAll
+  } catch (e: Throwable) {
+    cancelAll(ExitCase(e))
+    throw e
+  }
 }
 
 @OptIn(AutoCloseImplementation::class)
