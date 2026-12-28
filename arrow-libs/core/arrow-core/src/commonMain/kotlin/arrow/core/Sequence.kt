@@ -446,7 +446,7 @@ public fun <A> Sequence<A>.many(): Sequence<Sequence<A>> =
   else map { generateSequence { it } }
 
 public fun <A> Sequence<A>.once(): Sequence<A> =
-  firstOrNull()?.let { sequenceOf(it) } ?: emptySequence()
+  take(1)
 
 /**
  * Returns a [Sequence<Pair<A?, B?>>] containing the zipped values of the two sequences with null for padding.
@@ -599,10 +599,10 @@ public fun <A, B> Sequence<Either<A, B>>.separateEither(): Pair<List<A>, List<B>
  * <!--- KNIT example-sequence-10.kt -->
  * <!--- TEST lines.isEmpty() -->
  */
-public fun <A> Sequence<A>.split(): Pair<Sequence<A>, A>? =
-  firstOrNull()?.let { first ->
-    Pair(tail(), first)
-  }
+public fun <A> Sequence<A>.split(): Pair<Sequence<A>, A>? {
+  val iterator = iterator()
+  return if (iterator.hasNext()) Pair(tail(), iterator.next()) else null
+}
 
 /** Alias for drop(1) */
 public fun <A> Sequence<A>.tail(): Sequence<A> =

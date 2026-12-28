@@ -596,6 +596,18 @@ class IterableTest {
   }
 
   @Test
+  fun splitWithNullFirstElement() {
+    emptyList<Int?>().split() shouldBe null
+    listOf<Int?>(null, 2).split() shouldBe Pair(listOf(2), null)
+    listOf<Int?>(null).split() shouldBe Pair(emptyList(), null)
+  }
+
+  @Test
+  fun interleaveWithNullFirstElement() {
+    listOf<Int?>(null, 1).interleave(listOf(10, 20)) shouldBe listOf(null, 10, 1, 20)
+  }
+
+  @Test
   fun compareTo() = runTest {
     checkAll(Arb.list(Arb.int(), 0..100), Arb.list(Arb.int(), 0..100)) { a, b ->
       val left = a.map { it } + List(max(0, b.count() - a.count())) { null }
