@@ -68,7 +68,7 @@ class ResourceTest {
       }.allocate()
     } shouldBe failure
     released shouldBe true
-    exitCase.shouldBeTypeOf<ExitCase.Failure>()
+    exitCase shouldBe ExitCase.Failure(failure)
   }
 
   @Test
