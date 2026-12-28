@@ -431,6 +431,18 @@ class SequenceKTest {
     }
   }
 
+  @Test fun onceWithNullFirstElement() {
+    sequenceOf<Int?>(null, 2).once().toList() shouldBe listOf(null)
+    emptySequence<Int?>().once().toList() shouldBe emptyList()
+  }
+
+  @Test fun splitWithNullFirstElement() {
+    emptySequence<Int?>().split() shouldBe null
+    val split = sequenceOf<Int?>(null, 2).split()
+    split?.second shouldBe null
+    split?.first?.toList() shouldBe listOf(2)
+  }
+
   @Test fun salign() = runTest {
     val range = 0..10
     checkAll(Arb.list(Arb.int(), range), Arb.list(Arb.int(), range)) { a, b ->

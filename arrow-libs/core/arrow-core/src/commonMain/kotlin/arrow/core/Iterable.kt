@@ -766,10 +766,10 @@ private tailrec fun <T> Iterator<T>.skip(count: Int): Iterator<T> =
  * <!--- KNIT example-iterable-13.kt -->
  * <!--- TEST lines.isEmpty() -->
  */
-public fun <A> Iterable<A>.split(): Pair<List<A>, A>? =
-  firstOrNull()?.let { first ->
-    tail() to first
-  }
+public fun <A> Iterable<A>.split(): Pair<List<A>, A>? {
+  val iterator = iterator()
+  return if (iterator.hasNext()) tail() to iterator.next() else null
+}
 
 /** Alias for drop(1) */
 public fun <A> Iterable<A>.tail(): List<A> =
